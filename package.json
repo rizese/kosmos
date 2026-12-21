@@ -1,0 +1,52 @@
+{
+  "name": "kosmos-desktop",
+  "productName": "Kosmos",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "main": "dist/desktop/main.js",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && vite build src/renderer --config vite.config.mts --base ./ --outDir ../../dist/renderer --emptyOutDir && node scripts/stage-assets.mjs",
+    "start": "npm run build && electron .",
+    "package:mac": "npm run build && electron-builder --mac",
+    "package:linux": "npm run build && electron-builder --linux",
+    "dev:renderer": "vite src/renderer --config vite.config.mts",
+    "dev": "node scripts/dev.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "@types/three": "0.160.0",
+    "electron": "44.9.3",
+    "electron-builder": "26.15.3",
+    "typescript": "5.7.2",
+    "vite": "8.3.5",
+    "three": "0.160.0"
+  },
+  "build": {
+    "appId": "com.kosmos.desktop",
+    "files": [
+      "dist/**/*",
+      "package.json"
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "mac": {
+      "target": "dmg",
+      "category": "public.app-category.developer-tools",
+      "icon": "assets/icon.icns"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Development",
+      "maintainer": "Kosmos",
+      "icon": "assets/icon.png"
+    }
+  }
+}
