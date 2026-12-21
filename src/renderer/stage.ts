@@ -406,7 +406,7 @@ export function mountStage() {
     for (let meridian = 0; meridian < 8; meridian++) { const loop = new THREE.Line(circle(24.2), wire), hold = new THREE.Group(); loop.rotation.x = Math.PI / 2; hold.rotation.y = meridian * Math.PI / 8; hold.add(loop); spin.add(hold); }
     for (let parallel = -3; parallel <= 3; parallel++) { const height = parallel * 6, loop = new THREE.Line(circle(Math.sqrt(24.2 * 24.2 - height * height)), wire); loop.position.y = height; spin.add(loop); }
     const halo = new THREE.Group(); halo.rotation.set(1.32, .35, 0); globe.add(halo);   // Saturn's rings: flat bands with gaps between them
-    for (const [inner, outer, colour, opacity] of [[29, 34, 0x5fe6ff, .8], [35, 43, 0xffb38f, .95], [44.5, 49, 0x7dffc0, .85], [50, 53, 0xffffff, .6]])
+    for (const [inner, outer, colour, opacity] of [[29, 34, 0x5fe6ff, .8], [35, 43, 0xffb38f, .5], [44.5, 49, 0x7dffc0, .85], [50, 53, 0xffffff, .6]])
       halo.add(new THREE.Mesh(new THREE.RingGeometry(inner, outer, 128), new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false, toneMapped: false })));
     const moon = new THREE.Mesh(ball, chrome); moon.scale.setScalar(2.2); moon.position.x = 58; halo.add(moon);
     globe.traverse((child) => child.layers.set(1));
