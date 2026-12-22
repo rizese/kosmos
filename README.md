@@ -1,12 +1,14 @@
 # Kosmos
 
-Kosmos is an Electron app for reviewing GitHub pull requests. It shows assigned and authored PRs, summarizes changes with the Codex CLI, and lets you review and edit draft comments before posting them. A Three.js camera ride travels from a glass city into orbit behind the dashboard.
+Kosmos is an Electron app for reviewing GitHub pull requests. It shows assignments, review requests and authored PRs, summarizes changes with the Codex CLI, and lets you review and edit draft comments before posting them. A Three.js camera ride travels from a glass city into orbit behind the dashboard.
 
 ## Install
 
-Download the universal macOS DMG, Linux x64 AppImage or Debian package from [Releases](https://github.com/rizese/kosmos/releases). Sign in to GitHub, install Kosmos-Review on the repositories you choose, then refresh and open a repository. Use the repository button to switch.
+Download the universal macOS DMG, Linux x64 AppImage or Debian package from [Releases](https://github.com/rizese/kosmos/releases). Sign in with GitHub and enter the device code. **Inbox** shows open assignments and review requests across repositories. **Mine** shows your open PRs, including any you assigned to yourself.
 
-Automated reviews send pull request content to Codex through the locally installed Codex CLI. Install and sign in to Codex before opening a repository. Comments and approvals require your action.
+GitHub OAuth’s `repo` scope includes read and write access to private repositories. Organization policies and SSO can limit access. No repository selection or GitHub App installation is required.
+
+To request a review, install and sign in to the Codex CLI and choose **Review with Codex** on a PR. This sends its description and diff to Codex. Comments and approvals require separate clicks.
 
 ## Run locally
 
@@ -17,7 +19,7 @@ npm install
 npm run dev
 ```
 
-See [DESKTOP.md](DESKTOP.md) for GitHub App setup, Codex review, and macOS or Linux packaging. See [CAMERA.md](CAMERA.md) and [CITY.md](CITY.md) for notes on the 3D scene.
+See [DESKTOP.md](DESKTOP.md) for GitHub OAuth, Codex review, and macOS or Linux packaging. See [CAMERA.md](CAMERA.md) and [CITY.md](CITY.md) for notes on the 3D scene.
 
 ## License and credits
 

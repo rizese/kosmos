@@ -30,8 +30,8 @@
   <div class="column">
     <nav class="switch" id="switch" role="tablist" aria-label="Which pull requests" data-side="assigned">
       <span class="drop" aria-hidden="true"><i style="--x:18%;--size:7px;--time:2.4s;--wait:0s"></i><i style="--x:44%;--size:5px;--time:1.9s;--wait:.7s"></i><i style="--x:63%;--size:9px;--time:2.9s;--wait:1.2s"></i><i style="--x:81%;--size:4px;--time:1.6s;--wait:.3s"></i><i style="--x:30%;--size:4px;--time:2.1s;--wait:1.6s"></i></span>
-      <button class="tab" type="button" role="tab" id="tab-assigned" data-list="assigned" aria-controls="list" aria-selected="true">Assigned <span class="count" id="count-assigned">0</span></button>
-      <button class="tab" type="button" role="tab" id="tab-mine" data-list="mine" aria-controls="list" aria-selected="false" tabindex="-1">Authored <span class="count" id="count-mine">0</span></button>
+      <button class="tab" type="button" role="tab" id="tab-assigned" data-list="assigned" aria-controls="list" aria-selected="true">Inbox <span class="count" id="count-assigned">0</span></button>
+      <button class="tab" type="button" role="tab" id="tab-mine" data-list="mine" aria-controls="list" aria-selected="false" tabindex="-1">Mine <span class="count" id="count-mine">0</span></button>
     </nav>
     <main id="list" role="tabpanel" aria-labelledby="tab-assigned"><p class="glass empty">Loading pull requests…</p></main>
   </div>
@@ -47,15 +47,7 @@
   <header><h2 id="signin-title">Sign in with GitHub</h2><button id="close-signin" class="gel" type="button">Close</button></header>
   <p id="signin-status" role="status"></p><output id="device-code"></output>
   <button id="copy-device-code" class="gel" type="button" hidden>Copy code</button>
-  <div id="repo-picker" hidden>
-    <label for="repositories">Repository</label>
-    <select id="repositories"></select>
-    <p id="repo-status" role="status"></p>
-    <p>Kosmos sends eligible pull request diffs to your local Codex CLI for review. Sign in to Codex before scanning.</p>
-    <button class="gel send" id="use-repo" type="button" disabled>Open repository</button>
-    <button class="gel" id="install" type="button">Manage GitHub access</button>
-    <button class="gel" id="refresh-repos" type="button">Refresh</button>
-  </div>
+  <p>Kosmos Desktop requests GitHub’s <code>repo</code> scope to include private PRs. This grants read and write access. Organization policies or SSO may limit which PRs appear.</p>
   <button id="signout" class="gel" type="button" hidden>Disconnect GitHub</button>
 </dialog>
 <script type="module" src="./dashboard.ts"></script>

@@ -21,9 +21,9 @@ function addMessage(message: Message) {
 }
 
 export function openReviewChat(pr: ReviewKey & { title: string }) {
-  const key = { number: pr.number, head: pr.head };
+  const key = { repo: pr.repo, number: pr.number, head: pr.head };
   selected = key;
-  get("chat-context").textContent = `#${pr.number} · ${pr.title} · ${pr.head.slice(0, 8)}`;
+  get("chat-context").textContent = `${pr.repo}#${pr.number} · ${pr.title} · ${pr.head.slice(0, 8)}`;
   form.hidden = true;
   messages.replaceChildren();
   status.textContent = "Loading conversation…";
@@ -49,43 +49,10 @@ export function initDesktop(onSnapshot: (snapshot: Snapshot) => void) {
   let codeRequest = 0;
   const welcome = get("welcome");
   const desk = document.querySelector<HTMLElement>(".desk")!;
-  const picker = get("repo-picker");
-  const repos = get<HTMLSelectElement>("repositories");
-  const choose = get<HTMLButtonElement>("use-repo");
-  const info = get("repo-status");
   const welcomeButton = get<HTMLButtonElement>("sign-in");
-  let repo: string | null = null;
-  let requestId = 0;
-  async function loadRepos() {
-    const request = ++requestId;
-    choose.disabled = true;
-    repos.replaceChildren();
-    info.textContent = "Checking GitHub access…";
-    try {
-      const names = await api.repositories();
-      if (request !== requestId) return;
-      for (const name of names) repos.add(new Option(name, name));
-      if (repo && names.includes(repo)) repos.value = repo;
-      choose.disabled = !names.length;
-      info.textContent = names.length ? "" : "Install Kosmos-Review on GitHub, select your repositories, then click Refresh.";
-    } catch (error) {
-      if (request === requestId) info.textContent = (error as Error).message;
-    }
-  }
-  get("refresh-repos").onclick = loadRepos;
-  get("install").onclick = () => void api.install().catch((e: Error) => { info.textContent = e.message; });
-  choose.onclick = async () => {
-    choose.disabled = true;
-    try {
-      await api.selectRepository(repos.value);
-      signin.close();
-    } catch (error) { info.textContent = (error as Error).message; }
-    finally { choose.disabled = !repos.value; }
-  };
   welcomeButton.onclick = github.onclick = async () => {
     if (!signin.open) signin.showModal();
-    if (account) return loadRepos();
-    if (connecting) return;
+    if (account || connecting) return;
     const request = ++codeRequest;
     connecting = true;
     setupStatus.textContent = "Opening GitHub sign-in…";
@@ -156,26 +123,17 @@ export function initDesktop(onSnapshot: (snapshot: Snapshot) => void) {
   });
   const apply = (snapshot: Snapshot) => {
     initialized = true;
-    const changed = account !== snapshot.account || repo !== snapshot.repo;
-    account = snapshot.account;
-    repo = snapshot.repo;
-    if (changed) {
-      ++requestId;
+    if (account !== snapshot.account) {
+      account = snapshot.account;
       ++codeRequest;
+      connecting = false;
       chat.close();
-      if (!account || repo) signin.close();
-      else {
-        if (!signin.open) signin.showModal();
-        void loadRepos();
-      }
+      signin.close();
     }
-    picker.hidden = !account;
-    welcome.hidden = Boolean(repo);
-    desk.hidden = !repo;
-    get("signin-title").textContent = account ? "Repository" : "Sign in with GitHub";
-    welcomeButton.textContent = account ? "Choose repository" : "Sign in with GitHub";
-    github.textContent = repo ?? "GitHub";
-    github.title = repo ?? "";
+    welcome.hidden = Boolean(account);
+    desk.hidden = !account;
+    get("signin-title").textContent = account ? "GitHub account" : "Sign in with GitHub";
+    github.textContent = account ? "@" + account : "GitHub";
     signout.hidden = !snapshot.account;
     if (snapshot.account) {
       setupStatus.textContent = snapshot.error || `Connected as ${snapshot.account}`;

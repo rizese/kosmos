@@ -1,5 +1,6 @@
 // @ts-nocheck
 // Existing DOM rendering, migrated apart from the Three.js scene.
+import { pullId, actionKey } from "../contracts";
 import { mountStage } from "./stage";
 import { api, openReviewChat, initDesktop } from "./desktop-ui";
 
@@ -118,10 +119,10 @@ switcher.dataset.side = view;
 tabs.forEach((each) => { const on = each.dataset.list === view; each.setAttribute("aria-selected", on); each.tabIndex = on ? 0 : -1; });
 const approving = new Set();
 async function approveNow(pr) {
-  if (approving.has(pr.number)) return;
-  approving.add(pr.number); render();
-  try { await queue("a-" + pr.number, { type: "approve", pr: pr.number, head: pr.head }); }
-  finally { approving.delete(pr.number); render(); }
+  if (approving.has(pullId(pr))) return;
+  approving.add(pullId(pr)); render();
+  try { await queue("a-" + pr.number, { type: "approve", pr: pr.number, repo: pr.repo, head: pr.head }); }
+  finally { approving.delete(pullId(pr)); render(); }
 }
 function bounce(button, then) {
   if (calm.matches) return then();
@@ -139,11 +140,12 @@ function actionStatus(action, doneLabel) {
 
 function commentBlock(pr, comment) {
   const id = "c-" + pr.number + "-" + comment.id;
-  const action = actions[id];
+  const key = actionKey(pr.repo, id);
+  const action = actions[key];
   const locked = action && action.status !== "failed";
-  const text = el("textarea", { id: "t-" + id, "aria-label": "Comment on " + comment.path + " line " + comment.line, disabled: locked,
-    oninput: (event) => drafts.set(pr.head + id, event.target.value), onblur: () => { if (pendingRender) render(); } });
-  text.value = locked ? action.body : (drafts.has(pr.head + id) ? drafts.get(pr.head + id) : comment.body);
+  const text = el("textarea", { id: "t-" + key, "aria-label": "Comment on " + comment.path + " line " + comment.line, disabled: locked,
+    oninput: (event) => drafts.set(pr.head + key, event.target.value), onblur: () => { if (pendingRender) render(); } });
+  text.value = locked ? action.body : (drafts.has(pr.head + key) ? drafts.get(pr.head + key) : comment.body);
   return el("div", { class: "say" },
     el("div", { class: "loc" }, comment.path + ":" + comment.line),
     text,
@@ -153,6 +155,8 @@ function commentBlock(pr, comment) {
 }
 
 function meter(pr) {
+  if (pr.testAdditions == null) return el("div", { class: "meter" },
+    el("span", { class: "add" }, "+" + pr.additions), el("span", { class: "del" }, "−" + pr.deletions));
   const codeAdd = pr.additions - pr.testAdditions, codeDel = pr.deletions - pr.testDeletions;
   const total = pr.additions + pr.deletions;
   const share = total ? Math.round(((codeAdd + codeDel) / total) * 100) : 0;
@@ -166,18 +170,20 @@ function meter(pr) {
 
 function prCard(pr) {
   const approveId = "a-" + pr.number;
-  const approve = actions[approveId];
+  const approve = actions[actionKey(pr.repo, approveId)];
   const summary = pr.summary || {};
   const url = safeUrl(pr.url);
   const remember = (key) => (event) => { event.target.open ? open.add(key) : open.delete(key); };
   const mine = listOf(pr) === "mine";
   const approved = pr.state === "approved" || (approve && approve.status === "done");
-  return el("details", { class: "glass win", "data-key": "pr-" + pr.number, open: open.has(pr.number), ontoggle: remember(pr.number) },
+  return el("details", { class: "glass win", "data-key": "pr-" + pullId(pr), open: open.has(pullId(pr)), ontoggle: remember(pullId(pr)) },
     el("summary", {},
       el("span", { class: "orb gem", "data-tone": pr.state, "aria-hidden": "true" }, GLYPH[pr.state] || ""),
-      el("div", { class: "title" }, el("span", { class: "num" }, "#" + pr.number), pr.title),
+      el("div", { class: "title" }, el("span", { class: "num" }, pr.repo + "#" + pr.number), pr.title),
       el("div", { class: "metaRow" },
         el("span", {}, pr.author),
+        pr.assigned && badge("plain", "Assigned"),
+        pr.requested && badge("plain", "Review requested"),
         approved && badge("approved", "✓ Approved" + (mine && (pr.approvers || []).length ? " by " + pr.approvers.join(", ") : "")),
         badge(CI_TONE[pr.ci] || "plain", "CI " + pr.ci),
         pr.mergeable === "CONFLICTING" && badge("bad", "Conflicts"),
@@ -187,22 +193,26 @@ function prCard(pr) {
       el("div", { class: "actions" },
         url && el("a", { class: "badge", "data-tone": "plain", href: url, target: "_blank", rel: "noopener" }, el("span", { class: "orb", "aria-hidden": "true" }), "GitHub"),
         approved || mine ? null
-        : approving.has(pr.number) ? el("span", {}, "Approving on GitHub…")
+        : approving.has(pullId(pr)) ? el("span", {}, "Approving on GitHub…")
         : approve?.status === "uncertain" ? actionStatus(approve, "Approved")
         : [approve && approve.status === "failed" && badge("bad", "Failed: " + (approve.note || "unknown")),
            el("button", { class: "approve", type: "button", disabled: !db || !["ready", "drafted"].includes(pr.state), onclick: (event) => { event.preventDefault(); bounce(event.currentTarget, () => approveNow(pr)); } }, "Approve PR")]),
       meter(pr)),
     el("div", { class: "body" },
       pr.reviewError && el("p", {}, pr.reviewError),
-      el("button", { class: "gel", type: "button", disabled: !pr.summary, onclick: () => openReviewChat(pr) }, "Ask about this review"),
-      pr.state === "processing" && el("p", {}, "The review is running. Results appear here when it finishes."),
+      pr.summary && el("button", { class: "gel", type: "button", onclick: () => openReviewChat(pr) }, "Ask about this review"),
+      !pr.summary && !pr.skip && !pr.reviewing && el("div", {},
+        el("button", { class: "gel", type: "button", onclick: () =>
+          api.review({ repo: pr.repo, number: pr.number, head: pr.head }).catch(error => say(error.message)) }, "Review with Codex"),
+        el("p", {}, "Sends this PR’s description and diff to Codex.")),
+      pr.reviewing && el("p", {}, "The review is running. Results appear here when it finishes."),
       (summary.what || summary.how) && el("div", { class: "tiles" },
         summary.what && el("div", { class: "tile" }, el("h3", {}, "What it is"), el("p", {}, summary.what)),
         summary.how && el("div", { class: "tile" }, el("h3", {}, "How it works"), el("p", {}, summary.how))),
       (summary.concepts || []).length > 0 && el("div", {}, el("h3", {}, "Pieces and core concepts"),
         el("div", { class: "chips" }, summary.concepts.map((concept) => el("div", { class: "chip" }, el("b", {}, concept.name), concept.what)))),
       summary.wrong && el("div", { class: "balloon" + (/^no\b/i.test(summary.wrong) ? " good" : "") }, el("h3", {}, "Anything wrong?"), el("p", {}, summary.wrong)),
-      (pr.findings || []).length > 0 && el("details", { class: "more", open: open.has("f" + pr.number), ontoggle: remember("f" + pr.number) },
+      (pr.findings || []).length > 0 && el("details", { class: "more", open: open.has("f" + pullId(pr)), ontoggle: remember("f" + pullId(pr)) },
         el("summary", {}, "Full review findings (" + pr.findings.length + ")"),
         el("div", { class: "stack" }, pr.findings.map((finding) => el("div", { class: "balloon" + (finding.severity === "important" ? " bad" : "") },
           el("div", { class: "row" }, badge(finding.severity === "important" ? "bad" : "plain", finding.severity || "finding"), el("span", { class: "loc" }, finding.file + ":" + finding.line)),
@@ -260,8 +270,8 @@ function render(still) {
   const groups = states.filter(([key]) => byState[key].length).map(([key, label, , glyph]) =>
     el("section", { class: "group", id: "g-" + key, "data-key": "g-" + key },
       el("h2", {}, el("span", { class: "orb", "data-tone": key, "aria-hidden": "true" }, glyph), el("span", { class: "ink", "data-text": label }, label)),
-      byState[key].sort((first, second) => second.number - first.number).map(prCard)));
-  morph(document.getElementById("list"), groups.length ? groups : [el("p", { class: "glass empty", "data-key": "empty-" + view }, view === "mine" ? "You have no open pull requests." : "No pull requests assigned yet. The next scan fills this in.")], still);
+      byState[key].sort((first, second) => second.updatedAt.localeCompare(first.updatedAt)).map(prCard)));
+  morph(document.getElementById("list"), groups.length ? groups : [el("p", { class: "glass empty", "data-key": "empty-" + view }, !run && scanButton.disabled ? "Looking for pull requests…" : view === "mine" ? "You have no open pull requests." : "No open assignments or review requests.")], still);
 }
 
 
@@ -269,14 +279,15 @@ document.getElementById("welcome-icon").src = new URL("../../assets/icon.png", i
 mountStage();
 let scope = "";
 initDesktop((snapshot) => {
-  const next = JSON.stringify([snapshot.account, snapshot.repo]);
+  const next = snapshot.account;
   if (scope !== next) {
     scope = next;
     drafts.clear();
+    approving.clear();
     open.clear();
     document.getElementById("list").replaceChildren();
   }
-  db = Boolean(snapshot.repo);
+  db = Boolean(snapshot.account);
   prs = snapshot.prs;
   actions = snapshot.actions;
   run = snapshot.ranAt ? { ranAt: snapshot.ranAt } : null;

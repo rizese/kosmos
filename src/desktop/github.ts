@@ -1,5 +1,5 @@
 import { setTimeout as delay } from "node:timers/promises";
-import type { Pull } from "../contracts";
+import { pullId, type Pull } from "../contracts";
 
 export class GitHubError extends Error {
   constructor(public readonly status: number) { super(`GitHub returned HTTP ${status}.`); }
@@ -26,7 +26,7 @@ async function oauth(path: string, values: Record<string, string>, signal?: Abor
   return await response.json() as TokenResponse;
 }
 export async function authorize(clientId: string, signal: AbortSignal) {
-  const challenge = await oauth("device/code", { client_id: clientId }, signal);
+  const challenge = await oauth("device/code", { client_id: clientId, scope: "repo" }, signal);
   const { device_code, user_code, verification_uri } = challenge;
   if (!device_code || !user_code || verification_uri !== "https://github.com/login/device") {
     throw new Error("GitHub did not issue a device code. Check the client ID and enable device flow.");
@@ -65,16 +65,18 @@ export class GitHub {
   async json<T>(path: string, method = "GET", body?: object): Promise<T> {
     return await (await this.request(path, method, body)).json() as T;
   }
-  async graph<T>(query: string, variables: object): Promise<T> {
+  async graph<T>(query: string, variables: object, onPartial?: () => void): Promise<T> {
     const result = await this.json<{ data?: T; errors?: { message: string }[] }>("/graphql", "POST", { query, variables });
-    if (!result.data || result.errors?.length) throw new Error(result.errors?.[0]?.message || "GitHub did not return data.");
+    if (!result.data || (result.errors?.length && !onPartial)) throw new Error(result.errors?.[0]?.message || "GitHub did not return data.");
+    if (result.errors?.length) onPartial?.();
     return result.data;
   }
 }
 
 type Check = { conclusion?: string; status?: string; state?: string };
 interface SearchPull {
-  number: number; title: string; url: string; createdAt: string;
+  number: number; title: string; url: string; createdAt: string; updatedAt: string;
+  files: { pageInfo: { hasNextPage: boolean }; nodes: { path: string; additions: number; deletions: number }[] } | null;
   headRefOid: string; isDraft: boolean; mergeable: string; autoMergeRequest: unknown;
   additions: number; deletions: number; author: { login: string } | null;
   baseRepository: { nameWithOwner: string } | null;
@@ -86,8 +88,9 @@ const QUERY = `query($q: String!, $after: String) {
   search(query: $q, type: ISSUE, first: 30, after: $after) {
     pageInfo { hasNextPage endCursor }
     nodes { ... on PullRequest {
-      number title url createdAt headRefOid isDraft mergeable additions deletions
+      number title url createdAt updatedAt headRefOid isDraft mergeable additions deletions
       author { login } baseRepository { nameWithOwner } autoMergeRequest { enabledAt }
+      files(first: 100) { pageInfo { hasNextPage } nodes { path additions deletions } }
       latestOpinionatedReviews(first: 100) { pageInfo { hasNextPage } nodes { state author { login } } }
       commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: 100) {
         nodes { ... on CheckRun { conclusion status } ... on StatusContext { state } }
@@ -108,41 +111,52 @@ async function allFiles(github: GitHub, number: number) {
 }
 const TEST = /(^|\/)(tests?|__tests__|end-to-end)\/|(^|\/)test_[^/]*$|\.(test|spec)\.[a-z]+$|_test\.py$/;
 function ciState(pr: SearchPull) {
-  const rollup = pr.commits.nodes[0]?.commit.statusCheckRollup;
+  const rollup = pr.commits?.nodes?.[0]?.commit?.statusCheckRollup;
   if (!rollup) return "none";
-  if (["FAILURE", "ERROR"].includes(rollup.state) || rollup.contexts.nodes.some((check) =>
+  if (["FAILURE", "ERROR"].includes(rollup.state) || rollup.contexts?.nodes?.some((check) => check &&
     ["FAILURE", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE", "ERROR"].includes(check.conclusion || check.state || ""))) return "failing";
   return rollup.state === "SUCCESS" ? "passing" : "pending";
 }
-export async function collect(github: GitHub, account: string): Promise<Pull[]> {
-  const rows = new Map<number, SearchPull>();
-  for (const qualifier of ["assignee", "author"]) {
+export async function collect(github: GitHub, account: string, onPartial?: () => void): Promise<Pull[]> {
+  const rows = new Map<string, { pr: SearchPull; repo: string; assigned: boolean; requested: boolean }>();
+  for (const qualifier of ["assignee", "review-requested", "author"]) {
     let after: string | null = null;
     do {
-      const { search }: { search: Page } = await github.graph(QUERY, { q: `repo:${github.repo} is:open is:pr ${qualifier}:${account}`, after });
-      for (const pr of search.nodes) if (pr.baseRepository?.nameWithOwner?.toLowerCase() === github.repo.toLowerCase()) rows.set(pr.number, pr);
+      const q = `is:open is:pr ${qualifier}:${account} sort:updated-desc`;
+      const { search }: { search: Page } = await github.graph(QUERY, { q, after }, onPartial);
+      if (!search?.nodes) throw new Error("GitHub search is unavailable. Try scanning again.");
+      for (const pr of search.nodes) {
+        const repo = pr?.baseRepository?.nameWithOwner;
+        if (!repo) continue;
+        const id = pullId({ repo, number: pr.number });
+        const row = rows.get(id) ?? { pr, repo, assigned: false, requested: false };
+        if (qualifier === "assignee") row.assigned = true;
+        if (qualifier === "review-requested") row.requested = true;
+        if (pr.updatedAt > row.pr.updatedAt) row.pr = pr;
+        rows.set(id, row);
+      }
       after = search.pageInfo.hasNextPage ? search.pageInfo.endCursor : null;
     } while (after);
   }
   const pulls: Pull[] = [];
-  for (const pr of rows.values()) {
+  for (const { pr, repo, assigned, requested } of rows.values()) {
     const ci = ciState(pr);
     const author = pr.author?.login || "Unknown";
     const mine = author.toLowerCase() === account.toLowerCase();
-    const approvers = pr.latestOpinionatedReviews.nodes.filter((item) => item.state === "APPROVED").flatMap((item) => item.author ? [item.author.login] : []);
+    const approvers = (pr.latestOpinionatedReviews?.nodes ?? []).filter((item) => item?.state === "APPROVED").flatMap((item) => item.author ? [item.author.login] : []);
     const approved = approvers.some((login) => login.toLowerCase() === account.toLowerCase());
     const skip = approved ? "approved by me" : pr.isDraft ? "draft" : ci !== "passing" ? "CI " + ci :
       pr.mergeable !== "MERGEABLE" ? pr.mergeable === "CONFLICTING" ? "conflicts" : "mergeability unknown" :
-      approvers.length ? "approved by " + approvers.join(", ") : pr.latestOpinionatedReviews.pageInfo.hasNextPage ? "review history incomplete" : null;
+      approvers.length ? "approved by " + approvers.join(", ") : !pr.latestOpinionatedReviews?.nodes || pr.latestOpinionatedReviews.pageInfo.hasNextPage ? "review history incomplete" : null;
     const state = mine ? pr.isDraft ? "skipped" : ci === "failing" || pr.mergeable === "CONFLICTING" ? "attention" :
       approvers.some((login) => login.toLowerCase() !== account.toLowerCase()) ? "approved" : "waiting" :
       approved ? "approved" : skip ? "skipped" : "new";
-    const tests = (await allFiles(github, pr.number)).filter((file) => TEST.test(file.filename));
-    pulls.push({ number: pr.number, head: pr.headRefOid, url: pr.url, title: pr.title, author,
+    const tests = pr.files?.pageInfo.hasNextPage ? undefined : pr.files?.nodes?.filter((file) => file && TEST.test(file.path));
+    pulls.push({ repo, assigned, requested, updatedAt: pr.updatedAt, number: pr.number, head: pr.headRefOid, url: pr.url, title: pr.title, author,
       createdAt: pr.createdAt, list: mine ? "mine" : "assigned", state, ci, skip: mine ? pr.isDraft ? "draft" : null : skip,
       mergeable: pr.mergeable, autoMerge: Boolean(pr.autoMergeRequest), approvers, additions: pr.additions,
-      deletions: pr.deletions, testAdditions: tests.reduce((n, file) => n + file.additions, 0),
-      testDeletions: tests.reduce((n, file) => n + file.deletions, 0) });
+      deletions: pr.deletions, testAdditions: tests?.reduce((n, file) => n + file.additions, 0) ?? null,
+      testDeletions: tests?.reduce((n, file) => n + file.deletions, 0) ?? null });
   }
   return pulls;
 }
@@ -182,25 +196,3 @@ export async function publish(github: GitHub, number: number, head: string, draf
   return github.json<{ html_url: string }>(prPath(github, number) + "/reviews", "POST", { event: "APPROVE", commit_id: head });
 }
 type DraftInput = { path: string; line: number; body: string };
-
-// User installation endpoints only return installations of the authorizing GitHub App.
-export async function installedRepositories(api: Pick<GitHub, "json">) {
-  async function pages<T>(path: string, key: "installations" | "repositories") {
-    const rows: T[] = [];
-    for (let page = 1; ; page++) {
-      const result = await api.json<{ total_count: number } & Record<typeof key, T[]>>(
-        path + "?per_page=100&page=" + page);
-      rows.push(...result[key]);
-      if (!result[key].length || rows.length >= result.total_count) return rows;
-    }
-  }
-  const installations = await pages<{ id: number; suspended_at: string | null }>("/user/installations", "installations");
-  const names = new Set<string>();
-  for (const installation of installations) {
-    if (installation.suspended_at) continue;
-    const repos = await pages<{ full_name: string }>(
-      "/user/installations/" + installation.id + "/repositories", "repositories");
-    for (const repo of repos) names.add(repo.full_name);
-  }
-  return [...names].sort();
-}
