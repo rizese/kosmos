@@ -90,6 +90,24 @@ a.badge { text-decoration: none; }
 .actions .badge { font-size: 13px; padding: 5px 14px 5px 7px; font-family: var(--ui); }
 .actions .badge .orb { width: 15px; height: 15px; }
 
+/* Signed-out view */
+.desk[hidden] { display: none; }
+#welcome:not([hidden]) {
+  position: relative; display: grid; place-items: center; min-height: 100dvh; padding: 20px;
+}
+.welcome-card {
+  width: min(100%, 390px); padding: 36px 24px 40px; text-align: center;
+}
+.welcome-card h1 {
+  margin: 6px 0 24px; font: 400 clamp(28px, 9vw, 40px)/1.25 var(--display);
+  color: #0663ae; -webkit-text-stroke: 3px #064995;
+  filter: drop-shadow(0 -1px 0 white) drop-shadow(0 3px 3px #003f8566);
+}
+.welcome-card .ink::after {
+  background-image: linear-gradient(#84eaff 15%, #fff 31%, #70e6ff 49%, #0877dc 51%, #10cbea 70%, #baffed 84%);
+}
+.welcome-card button { padding: 13px 30px; font-size: 15px; }
+
 /* dock */
 .dock { position: relative; height: 100%; overflow: hidden auto; display: flex; flex-direction: column; justify-content: center; gap: 2.2vh; padding: 2.5vh 10px 4vh 10px; }
 .label.stamp { position: fixed; right: 1.4%; bottom: 1.6vh; z-index: 3; font: 400 11px var(--ui); letter-spacing: 0; text-transform: none; color: #fff; opacity: .8; text-shadow: 0 1px 3px rgba(0, 30, 90, .6); pointer-events: none; }
@@ -280,3 +298,8 @@ dialog [hidden] { display: none; }
   z-index: 10;
   app-region: drag;
 }
+
+#repositories { display: block; width: 100%; padding: 10px; margin-top: 5px; font: inherit; color: var(--ink); border: 1px solid #8bbbe3; border-radius: 10px; }
+#repo-picker { border-block: 1px solid #bad8ef; padding: 16px 0; margin: 12px 0; }
+#repo-picker button { margin: 4px 0; }
+#github { overflow: hidden; text-overflow: ellipsis; }

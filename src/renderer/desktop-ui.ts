@@ -47,9 +47,45 @@ export function initDesktop(onSnapshot: (snapshot: Snapshot) => void) {
   let account: string | null = null;
   let connecting = false;
   let codeRequest = 0;
-  github.onclick = async () => {
+  const welcome = get("welcome");
+  const desk = document.querySelector<HTMLElement>(".desk")!;
+  const picker = get("repo-picker");
+  const repos = get<HTMLSelectElement>("repositories");
+  const choose = get<HTMLButtonElement>("use-repo");
+  const info = get("repo-status");
+  const welcomeButton = get<HTMLButtonElement>("sign-in");
+  let repo: string | null = null;
+  let requestId = 0;
+  async function loadRepos() {
+    const request = ++requestId;
+    choose.disabled = true;
+    repos.replaceChildren();
+    info.textContent = "Checking GitHub access…";
+    try {
+      const names = await api.repositories();
+      if (request !== requestId) return;
+      for (const name of names) repos.add(new Option(name, name));
+      if (repo && names.includes(repo)) repos.value = repo;
+      choose.disabled = !names.length;
+      info.textContent = names.length ? "" : "Install Kosmos-Review on GitHub, select your repositories, then click Refresh.";
+    } catch (error) {
+      if (request === requestId) info.textContent = (error as Error).message;
+    }
+  }
+  get("refresh-repos").onclick = loadRepos;
+  get("install").onclick = () => void api.install().catch((e: Error) => { info.textContent = e.message; });
+  choose.onclick = async () => {
+    choose.disabled = true;
+    try {
+      await api.selectRepository(repos.value);
+      signin.close();
+    } catch (error) { info.textContent = (error as Error).message; }
+    finally { choose.disabled = !repos.value; }
+  };
+  welcomeButton.onclick = github.onclick = async () => {
     if (!signin.open) signin.showModal();
-    if (account || connecting) return;
+    if (account) return loadRepos();
+    if (connecting) return;
     const request = ++codeRequest;
     connecting = true;
     setupStatus.textContent = "Opening GitHub sign-in…";
@@ -62,7 +98,7 @@ export function initDesktop(onSnapshot: (snapshot: Snapshot) => void) {
       copyCode.hidden = false;
       setupStatus.textContent = "Enter this device code in the GitHub window.";
     } catch (error) {
-      if (request === codeRequest) setupStatus.textContent = (error as Error).message;
+      if (request === codeRequest) setupStatus.textContent = (error as Error).message.replace(/^Error invoking remote method 'github:connect': Error: /, "");
     } finally {
       if (request === codeRequest) connecting = false;
     }
@@ -120,11 +156,29 @@ export function initDesktop(onSnapshot: (snapshot: Snapshot) => void) {
   });
   const apply = (snapshot: Snapshot) => {
     initialized = true;
+    const changed = account !== snapshot.account || repo !== snapshot.repo;
     account = snapshot.account;
-    github.textContent = account ? `GitHub · ${account}` : "Sign in with GitHub";
+    repo = snapshot.repo;
+    if (changed) {
+      ++requestId;
+      ++codeRequest;
+      chat.close();
+      if (!account || repo) signin.close();
+      else {
+        if (!signin.open) signin.showModal();
+        void loadRepos();
+      }
+    }
+    picker.hidden = !account;
+    welcome.hidden = Boolean(repo);
+    desk.hidden = !repo;
+    get("signin-title").textContent = account ? "Repository" : "Sign in with GitHub";
+    welcomeButton.textContent = account ? "Choose repository" : "Sign in with GitHub";
+    github.textContent = repo ?? "GitHub";
+    github.title = repo ?? "";
     signout.hidden = !snapshot.account;
     if (snapshot.account) {
-      setupStatus.textContent = `Connected as ${snapshot.account}`;
+      setupStatus.textContent = snapshot.error || `Connected as ${snapshot.account}`;
       code.textContent = "";
       copyCode.hidden = true;
     } else if (snapshot.error) setupStatus.textContent = snapshot.error;

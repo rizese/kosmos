@@ -17,3 +17,8 @@ src/renderer/horse.local.glb
 /loop.py
 /dashboard/
 /src/renderer/font.local.css
+
+linux-out/
+*.p12
+*.p8
+*.password

@@ -26,7 +26,7 @@ async function oauth(path: string, values: Record<string, string>, signal?: Abor
   return await response.json() as TokenResponse;
 }
 export async function authorize(clientId: string, signal: AbortSignal) {
-  const challenge = await oauth("device/code", { client_id: clientId, scope: "offline_access" }, signal);
+  const challenge = await oauth("device/code", { client_id: clientId }, signal);
   const { device_code, user_code, verification_uri } = challenge;
   if (!device_code || !user_code || verification_uri !== "https://github.com/login/device") {
     throw new Error("GitHub did not issue a device code. Check the client ID and enable device flow.");
@@ -51,7 +51,7 @@ export async function refresh(clientId: string, token: string) {
 }
 
 export class GitHub {
-  constructor(private readonly token: string, readonly repo: string, readonly ignoredApprover: string) {}
+  constructor(private readonly token: string, readonly repo: string) {}
   async request(path: string, method = "GET", body?: object, accept = "application/vnd.github+json") {
     const response = await fetch("https://api.github.com" + path, {
       method,
@@ -130,11 +130,10 @@ export async function collect(github: GitHub, account: string): Promise<Pull[]> 
     const author = pr.author?.login || "Unknown";
     const mine = author.toLowerCase() === account.toLowerCase();
     const approvers = pr.latestOpinionatedReviews.nodes.filter((item) => item.state === "APPROVED").flatMap((item) => item.author ? [item.author.login] : []);
-    const other = approvers.filter((login) => login.toLowerCase() !== github.ignoredApprover);
     const approved = approvers.some((login) => login.toLowerCase() === account.toLowerCase());
     const skip = approved ? "approved by me" : pr.isDraft ? "draft" : ci !== "passing" ? "CI " + ci :
       pr.mergeable !== "MERGEABLE" ? pr.mergeable === "CONFLICTING" ? "conflicts" : "mergeability unknown" :
-      other.length ? "approved by " + other.join(", ") : pr.latestOpinionatedReviews.pageInfo.hasNextPage ? "review history incomplete" : null;
+      approvers.length ? "approved by " + approvers.join(", ") : pr.latestOpinionatedReviews.pageInfo.hasNextPage ? "review history incomplete" : null;
     const state = mine ? pr.isDraft ? "skipped" : ci === "failing" || pr.mergeable === "CONFLICTING" ? "attention" :
       approvers.some((login) => login.toLowerCase() !== account.toLowerCase()) ? "approved" : "waiting" :
       approved ? "approved" : skip ? "skipped" : "new";
@@ -183,3 +182,25 @@ export async function publish(github: GitHub, number: number, head: string, draf
   return github.json<{ html_url: string }>(prPath(github, number) + "/reviews", "POST", { event: "APPROVE", commit_id: head });
 }
 type DraftInput = { path: string; line: number; body: string };
+
+// User installation endpoints only return installations of the authorizing GitHub App.
+export async function installedRepositories(api: Pick<GitHub, "json">) {
+  async function pages<T>(path: string, key: "installations" | "repositories") {
+    const rows: T[] = [];
+    for (let page = 1; ; page++) {
+      const result = await api.json<{ total_count: number } & Record<typeof key, T[]>>(
+        path + "?per_page=100&page=" + page);
+      rows.push(...result[key]);
+      if (!result[key].length || rows.length >= result.total_count) return rows;
+    }
+  }
+  const installations = await pages<{ id: number; suspended_at: string | null }>("/user/installations", "installations");
+  const names = new Set<string>();
+  for (const installation of installations) {
+    if (installation.suspended_at) continue;
+    const repos = await pages<{ full_name: string }>(
+      "/user/installations/" + installation.id + "/repositories", "repositories");
+    for (const repo of repos) names.add(repo.full_name);
+  }
+  return [...names].sort();
+}

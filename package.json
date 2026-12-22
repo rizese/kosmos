@@ -11,10 +11,13 @@
   "scripts": {
     "build": "tsc -p tsconfig.json && vite build src/renderer --config vite.config.mts --base ./ --outDir ../../dist/renderer --emptyOutDir && node scripts/stage-assets.mjs",
     "start": "npm run build && electron .",
-    "package:mac": "npm run build && electron-builder --mac",
-    "package:linux": "npm run build && electron-builder --linux",
+    "package:mac": "npm run build:mac",
+    "package:linux": "npm run build:linux",
     "dev:renderer": "vite src/renderer --config vite.config.mts",
-    "dev": "node scripts/dev.mjs"
+    "dev": "node scripts/dev.mjs",
+    "build:mac": "npm run build && electron-builder --mac --universal -c.mac.identity=- --publish never",
+    "build:linux": "npm run build && electron-builder --linux --x64 --publish never",
+    "test": "npm run build && node --test tests/*.test.cjs"
   },
   "devDependencies": {
     "@types/node": "24.19.2",
@@ -28,16 +31,31 @@
   "build": {
     "appId": "com.kosmos.desktop",
     "files": [
-      "dist/**/*",
+      "dist/desktop/*.js",
+      "dist/desktop/preload.cjs",
+      "dist/desktop/app-icon.png",
+      "dist/renderer/**/*",
       "package.json"
     ],
     "directories": {
       "output": "release"
     },
     "mac": {
-      "target": "dmg",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
       "category": "public.app-category.developer-tools",
-      "icon": "assets/icon.icns"
+      "icon": "assets/icon.icns",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "notarize": false,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist"
     },
     "linux": {
       "target": [
@@ -45,8 +63,12 @@
         "deb"
       ],
       "category": "Development",
-      "maintainer": "Kosmos",
-      "icon": "assets/icon.png"
-    }
-  }
+      "maintainer": "Ricky Zese <74918908+rizese@users.noreply.github.com>",
+      "icon": "assets/icon.png",
+      "executableName": "kosmos"
+    },
+    "artifactName": "kosmos-${version}-${arch}.${ext}"
+  },
+  "description": "A desktop inbox for GitHub pull requests and Codex reviews",
+  "homepage": "https://github.com/rizese/kosmos"
 }

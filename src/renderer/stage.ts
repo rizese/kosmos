@@ -159,7 +159,7 @@ export function mountStage() {
     const lane = route.getSpacedPoints(260), tops = [];
     const cube = new THREE.BoxGeometry(1, 1, 1), tube = new THREE.CylinderGeometry(1, 1, 1, 24), half = new THREE.SphereGeometry(1, 24, 10, 0, TAU, 0, Math.PI / 2), cone = new THREE.ConeGeometry(1, 1, 24);
     const donut = new THREE.TorusGeometry(1, .12, 8, 32).rotateX(Math.PI / 2), hexa = new THREE.CylinderGeometry(1, 1, 1, 6), wedge = new THREE.CylinderGeometry(.1, 1, 1, 4), hoop = new THREE.TorusGeometry(1, .014, 4, 56);
-    const WHITE = 0xffffff, MINT = 0x7dffc0, PEACH = 0xffc9a8, CYAN = 0x5fe6ff, LEAF = 0x58c322, FRAME = 0xeaf8ff, tint = new THREE.Color();
+    const WHITE = 0xffffff, MINT = 0x7dffc0, PEACH = 0xffc9a8, CYAN = 0x5fe6ff, LEAF = 0x58c322, TURF = 0x199f90, FRAME = 0xeaf8ff, tint = new THREE.Color();
     const GLASS = [0x2f9fe8, 0x58c8f4, 0x1c7fd8, 0x4fd6c8, 0x8fd4ff, 0xbfe9ff, 0x3aa8f0, 0x6fd0ff];
 
     // traffic lanes first, so the towers leave room for them as they do for the flight
@@ -186,7 +186,7 @@ export function mountStage() {
     const put = (bucket, shape, colour, place) => buckets[bucket].push([shape, colour, base.clone().multiply(place)]);
     const lathe = (profile, sides = 40, start = 0) => new THREE.LatheGeometry(profile.map(([radius, up]) => new THREE.Vector2(radius, up)), sides, start);
     const tree = (x, y, z, size) => { put("green", blob, pick([0x3f9e2a, 0x2fae6a, 0x1f8a4c]), at(x, y + size * .9, z, 0, 0, 0, size, size * .8, size)); };
-    const garden = (y, wide, deep, count) => { put("green", cube, 0x23944f, at(0, y + .6, 0, 0, 0, 0, wide, 1.2, deep)); for (let index = 0; index < count; index++) tree((rand() - .5) * wide * .8, y + 1, (rand() - .5) * deep * .8, 2 + rand() * 2.5); };
+    const garden = (y, wide, deep, count) => { put("green", cube, TURF, at(0, y + .6, 0, 0, 0, 0, wide, 1.2, deep)); for (let index = 0; index < count; index++) tree((rand() - .5) * wide * .8, y + 1, (rand() - .5) * deep * .8, 2 + rand() * 2.5); };
     const beacon = (y, size = 1) => { put("light", blob, MINT, at(0, y, 0, 0, 0, 0, 1.4 * size)); tops.push(base.elements[12], y + base.elements[13] + 4, base.elements[14]); };
     const spire = (y, tall, girth) => { put("solid", cone, FRAME, at(0, y + tall / 2, 0, 0, 0, 0, girth, tall, girth)); beacon(y + tall); };
     // One World Trade: a square that turns 45° as it rises, so its sides become eight tall triangles
@@ -276,13 +276,13 @@ export function mountStage() {
         for (const [from, to] of [[0, gap[0]], [gap[1], tall]]) { put("glass", cube, tone, at(0, (from + to) / 2, 0, 0, 0, 0, wide * 1.2, to - from, wide * 1.2));
           for (let fin = 0; fin < 7; fin++) for (const side of [-1, 1]) { const along = (fin / 6 - .5) * wide * 1.1; put("solid", cube, FRAME, at(along, (from + to) / 2, side * wide * .62, 0, 0, 0, .7, to - from, 1.6)); put("solid", cube, FRAME, at(side * wide * .62, (from + to) / 2, along, 0, 0, 0, 1.6, to - from, .7)); } }
         for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) put("solid", tube, FRAME, at(x * wide * .45, (gap[0] + gap[1]) / 2, z * wide * .45, 0, 0, 0, 1.4, gap[1] - gap[0], 1.4));
-        put("green", cube, 0x23944f, at(0, gap[0] + .6, 0, 0, 0, 0, wide * 1.18, 1.2, wide * 1.18));
+        put("green", cube, TURF, at(0, gap[0] + .6, 0, 0, 0, 0, wide * 1.18, 1.2, wide * 1.18));
         for (let index = 0; index < 9; index++) tree((rand() - .5) * wide * .9, gap[0] + 1, (rand() - .5) * wide * .9, 2.5 + rand() * 3);
         garden(tall, wide * 1.2, wide * 1.2, 4);
       },
       walkie(tall, wide) {   // 20 Fenchurch Street: widening as it rises, a glass dome of garden on top
         put("glass", flared, pick(GLASS), at(0, 0, 0, 0, rand() * TAU, 0, wide * 1.3, tall, wide * 1.3));
-        put("green", half, 0x23944f, at(0, tall * .94, 0, 0, 0, 0, wide * .85, wide * .25, wide * .85)); put("light", half, 0xbfe9ff, at(0, tall * .94, 0, 0, 0, 0, wide * .95, wide * .45, wide * .95));
+        put("green", half, TURF, at(0, tall * .94, 0, 0, 0, 0, wide * .85, wide * .25, wide * .85)); put("light", half, 0xbfe9ff, at(0, tall * .94, 0, 0, 0, 0, wide * .95, wide * .45, wide * .95));
         tops.push(base.elements[12], base.elements[13] + tall + wide * .5, base.elements[14]);
       },
       arcology(tall, wide) {   // a Coruscant spire: a core ringed with smaller towers, landing decks and an antenna crown
@@ -297,7 +297,7 @@ export function mountStage() {
         put("glass", sail, 0xbfe9ff, at(-wide * .3, 0, 0, 0, rand() * TAU, 0, wide * 2.2, tall, wide * .9)); put("solid", tube, FRAME, at(-wide * .3, tall * .5, 0, 0, 0, 0, 1.4, tall * 1.08, 1.4)); beacon(tall * 1.08);
       },
       halo(tall, wide) {   // the Museum of the Future: a ring of glass standing on a green hill
-        put("green", half, 0x23944f, at(0, 0, 0, 0, 0, 0, wide * 1.5, wide * .6, wide * 1.5));
+        put("green", half, TURF, at(0, 0, 0, 0, 0, 0, wide * 1.5, wide * .6, wide * 1.5));
         put("glass", new THREE.TorusGeometry(1, .36, 16, 48), 0xd8f4ff, at(0, wide * 1.6, 0, 0, rand() * TAU, 0, wide * 1.5, wide * 1.5, wide * 1.5)); put("light", hoop, CYAN, at(0, wide * 1.6, 0, 0, 0, 0, wide * 1.98, wide * 1.98, wide * 6));
       },
     };
@@ -305,7 +305,8 @@ export function mountStage() {
     const ROLL = { tall: ["burj", "arcology", "pencil", "freedom", "twist", "shard"], mid: ["twist", "shard", "gherkin", "jenga", "freedom", "edge", "spring", "walkie", "pencil"], low: ["cocoon", "jenga", "gherkin", "halo", "sail", "walkie"] };
 
     // districts: islands of five to eight towers, their neighbours joined by sky bridges; one in five is a ring of slabs joined all the way round
-    const built = [], districts = [];
+    const built = [], districts = [], islands = [];
+    const lawnShape = new THREE.CylinderGeometry(1, 1, 1, 96);
     for (let tries = 0; districts.length < 26 && tries < 400; tries++) {
       const far = districts.length >= 17, reach = far ? 950 + rand() * 600 : 170 + rand() * 520, angle = rand() * TAU, cx = Math.cos(angle) * reach, cz = Math.sin(angle) * reach;
       if (districts.some((other) => Math.hypot(other.x - cx, other.z - cz) < other.size + 70)) continue;
@@ -327,11 +328,29 @@ export function mountStage() {
     base = new THREE.Matrix4(); put("glass", new THREE.CapsuleGeometry(1, 4, 6, 18), 0x58c8f4, at(0, -40, 0, 0, 0, 0, 48, ROOF + 40, 48).multiply(at(0, .5, 0, 0, 0, 0, 1, 1 / 6, 1)));
     for (const district of districts) {
       base = new THREE.Matrix4();
-      if (!district.far) {   // the island each near district stands on: a white shore, a ring of garden, and trees
+      if (!district.far) {   // the island each near district stands on: a sandy shore, a garden, and trees
         const shore = Math.min(...lane.filter((spot) => spot.y < 45).map((spot) => Math.hypot(spot.x - district.x, spot.z - district.z))) - 18;   // stop short of the low flight lane, or the camera skims the lawn
         const size = Math.min(Math.max(...district.members.map((tower) => Math.hypot(tower.x - district.x, tower.z - district.z) + tower.foot)) + 6, Math.max(shore, 20));
-        put("solid", tube, FRAME, at(district.x, .5, district.z, 0, 0, 0, size, 5, size)); put("green", tube, 0x23944f, at(district.x, 3.2, district.z, 0, 0, 0, size - 3, .8, size - 3));
-        put("light", donut, CYAN, at(district.x, 3, district.z, 0, 0, 0, size + .5, 6, size + .5));
+        const lawn = size - 3;
+        put("green", lawnShape, TURF, at(district.x, 1.6, district.z, 0, 0, 0, lawn, 4, lawn));
+
+        // Tuck the inner edge under the lawn and slope the outer edge below the water.
+        const beach = new THREE.RingGeometry(lawn - 1, lawn, 96).rotateX(-Math.PI / 2);
+        const vertices = beach.attributes.position;
+        const width = 10 + rand() * 12, phase = rand() * TAU, bays = 2 + Math.floor(rand() * 3);
+        let radius = lawn;
+        for (let i = 0; i < vertices.count; i++) {
+          const x = vertices.getX(i), z = vertices.getZ(i);
+          if (Math.hypot(x, z) < lawn - .5) { vertices.setY(i, 3.5); continue; }
+          const angle = Math.atan2(z, x);
+          const spread = width * (1 + .35 * Math.sin(bays * angle + phase) + .2 * Math.cos(5 * angle - phase));
+          const edge = lawn + Math.min(spread, Math.max(5, shore + 10 - lawn));
+          vertices.setXYZ(i, x * edge / lawn, -1, z * edge / lawn);
+          radius = Math.max(radius, edge);
+        }
+        beach.computeVertexNormals();
+        put("light", beach, 0xf5dfbd, at(district.x, 0, district.z));
+        islands.push({ x: district.x, z: district.z, radius });
         for (let index = 0; index < 14; index++) { const angle = rand() * TAU, out = size * (.55 + rand() * .4), x = district.x + Math.cos(angle) * out, z = district.z + Math.sin(angle) * out; if (district.members.every((tower) => Math.hypot(tower.x - x, tower.z - z) > tower.foot + 4)) tree(x, 3.4, z, 2 + rand() * 2); }
       }
       const towers = district.members, pairs = [];
@@ -342,7 +361,7 @@ export function mountStage() {
         const lowest = Math.min(one.type === "halo" ? 0 : one.tall, two.type === "halo" ? 0 : two.tall) * (one.type === "gherkin" || two.type === "gherkin" || one.type === "cocoon" || two.type === "cocoon" ? .55 : .86), y = lowest * level, girth = deck ? 5 : 2.6 + rand() * 1.8;
         if (y < 30 || !open(one, two, y, deck ? 8 : girth)) continue;
         const dx = two.x - one.x, dz = two.z - one.z, length = Math.hypot(dx, dz), x = (one.x + two.x) / 2, z = (one.z + two.z) / 2, heading = Math.atan2(dz, -dx);
-        if (deck) { put("solid", cube, FRAME, at(x, y, z, 0, -Math.atan2(dz, dx), 0, length, 2.4, 14)); put("green", cube, 0x23944f, at(x, y + 1.6, z, 0, -Math.atan2(dz, dx), 0, length - 4, 1, 11)); for (let index = 0; index < 4; index++) tree(one.x + dx * (.2 + index * .2), y + 2, one.z + dz * (.2 + index * .2), 2.4); }
+        if (deck) { put("solid", cube, FRAME, at(x, y, z, 0, -Math.atan2(dz, dx), 0, length, 2.4, 14)); put("green", cube, TURF, at(x, y + 1.6, z, 0, -Math.atan2(dz, dx), 0, length - 4, 1, 11)); for (let index = 0; index < 4; index++) tree(one.x + dx * (.2 + index * .2), y + 2, one.z + dz * (.2 + index * .2), 2.4); }
         else { put("glass", tube, 0xbfe9ff, at(x, y, z, 0, heading, Math.PI / 2, girth, length, girth)); put("light", cube, pick([CYAN, MINT, 0xffffff]), at(x, y - girth, z, 0, -Math.atan2(dz, dx), 0, length, .5, 1.2)); }
       }
     }
@@ -356,6 +375,15 @@ export function mountStage() {
     };
     const skins = { glass: cityGlass, solid: new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: .25, metalness: .1, clearcoat: 1, envMapIntensity: .9 }),
       green: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .55, envMapIntensity: .3 }), light: new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }) };
+    // Anchor broad patches and finer grain to the merged gardens as the camera flies past.
+    skins.green.onBeforeCompile = (shader) => {
+      shader.vertexShader = "varying vec2 vGarden;\n" + shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvGarden = position.xz;");
+      shader.fragmentShader = `varying vec2 vGarden; ${NOISE}\n` + shader.fragmentShader.replace("#include <color_fragment>", `
+        #include <color_fragment>
+        float growth = .75 * noise(vGarden * .055) + .25 * noise(vGarden * .45);
+        diffuseColor.rgb *= mix(vec3(.55, .62, .76), vec3(1.55, 1.38, 1.24), growth);
+      `);
+    };
     for (const [bucket, parts] of Object.entries(buckets)) { const mesh = new THREE.Mesh(fuse(parts), skins[bucket]); mesh.frustumCulled = false; add(mesh, bucket === "glass" || bucket === "solid"); }
     add(stars(tops, 0x7dffc0, 16));
 
@@ -423,13 +451,27 @@ export function mountStage() {
     dolphinShape.setIndex(DOLPHIN.i); dolphinShape.computeVertexNormals();
     const sleek = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: .12, metalness: .6, clearcoat: 1, envMapIntensity: 1.5 });
     const ripple = new THREE.RingGeometry(.86, 1, 40).rotateX(-Math.PI / 2);
+    // The entire leap stays within 19 units of its midpoint, plus at most
+    // 18.4 for a ripple (larger than the body). Include the central tower too.
+    const clearWater = (x, z) => Math.hypot(x, z) > 48 + 38 &&
+      islands.every((island) => Math.hypot(x - island.x, z - island.z) > island.radius + 38);
+    function placeDolphin(group, x, z, heading) {
+      for (let attempt = 0; attempt < 16; attempt++) {
+        const px = x + (rand() - .5) * 70, pz = z + (rand() - .5) * 70;
+        if (!clearWater(px, pz)) continue;
+        group.position.set(px, 0, pz);
+        group.rotation.y = heading;
+        return true;
+      }
+      return false;
+    }
     const pod = Array.from({ length: 19 }, (unused, index) => {   // nine live in the bay; the other ten roam, surfacing ahead of the camera whenever it flies low
       const home = route.getPointAt((.985 + (index % 9) * .011) % 1), group = add(new THREE.Group());
-      group.position.set(home.x + (rand() - .5) * 70, 0, home.z + (rand() - .5) * 70); group.rotation.y = rand() * TAU;
+      const live = index < 9 && placeDolphin(group, home.x, home.z, rand() * TAU);
       const body = new THREE.Mesh(dolphinShape, sleek); body.scale.setScalar(7 + rand() * 3); group.add(body);
       const rings = [-1, 1].map((side) => { const ring = new THREE.Mesh(ripple, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false })); ring.position.set(side * 19, .6, 0); group.add(ring); return ring; });
       group.traverse((child) => child.layers.set(1));
-      return { body, rings, group, roam: index >= 9, live: index < 9, last: 0, phase: rand() * 2, pace: 2.6 + rand() * .9 };
+      return { body, rings, group, roam: index >= 9, live, last: 0, phase: rand() * 2, pace: 2.6 + rand() * .9 };
     });
 
     // winged unicorns: pearl white with aqua manes, circling through the cloud layer, each trailing ribbons of light
@@ -761,11 +803,17 @@ export function mountStage() {
       gates.forEach((gate, index) => { gate.rotation.z = time * (.3 + index * .1); });
 
       for (const dolphin of pod) {
-        const cycle = (time / dolphin.pace + dolphin.phase) % (dolphin.roam ? 1.25 : 1.8), air = cycle < 1 && dolphin.live, body = dolphin.body;
+        const cycle = (time / dolphin.pace + dolphin.phase) % (dolphin.roam ? 1.25 : 1.8), body = dolphin.body;
         if (dolphin.roam && cycle < dolphin.last) {   // between leaps: move to the water just ahead of the camera, or stay under while it is up high
           dolphin.live = eye.y < 75;
-          if (dolphin.live) { const far = (lap + .025 + rand() * .06) % 1, side = (rand() < .5 ? -1 : 1) * (14 + rand() * 60); route.getPointAt(far, ahead); route.getTangentAt(far, beyond); dolphin.group.position.set(ahead.x - beyond.z * side, 0, ahead.z + beyond.x * side); dolphin.group.rotation.y = Math.atan2(-beyond.z, beyond.x) + (rand() - .5) * 1.2; }
+          if (dolphin.live) {
+            const far = (lap + .025 + rand() * .06) % 1, side = (rand() < .5 ? -1 : 1) * (14 + rand() * 60);
+            route.getPointAt(far, ahead); route.getTangentAt(far, beyond);
+            dolphin.live = placeDolphin(dolphin.group, ahead.x - beyond.z * side, ahead.z + beyond.x * side,
+              Math.atan2(-beyond.z, beyond.x) + (rand() - .5) * 1.2);
+          }
         }
+        const air = cycle < 1 && dolphin.live;
         dolphin.last = cycle; body.visible = air;
         if (air) { body.position.set((cycle - .5) * 38, 15 * 4 * cycle * (1 - cycle) - 2, 0); body.rotation.z = Math.atan2(15 * 4 * (1 - 2 * cycle), 38); body.rotation.x = Math.sin(cycle * Math.PI) * .5; }
         dolphin.rings.forEach((ring, side) => { const age = (side ? cycle - 1 : cycle) * dolphin.pace; ring.visible = dolphin.live && age > 0 && age < 1.4; ring.scale.setScalar(3 + age * 11); ring.material.opacity = Math.max(0, 1 - age / 1.4) * .8; });

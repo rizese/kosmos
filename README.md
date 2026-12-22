@@ -2,6 +2,12 @@
 
 Kosmos is an Electron app for reviewing GitHub pull requests. It shows assigned and authored PRs, summarizes changes with the Codex CLI, and lets you review and edit draft comments before posting them. A Three.js camera ride travels from a glass city into orbit behind the dashboard.
 
+## Install
+
+Download the universal macOS DMG, Linux x64 AppImage or Debian package from [Releases](https://github.com/rizese/kosmos/releases). Sign in to GitHub, install Kosmos-Review on the repositories you choose, then refresh and open a repository. Use the repository button to switch.
+
+Automated reviews send pull request content to Codex through the locally installed Codex CLI. Install and sign in to Codex before opening a repository. Comments and approvals require your action.
+
 ## Run locally
 
 With Node.js 22.12 or newer installed, run:

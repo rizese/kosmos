@@ -265,9 +265,18 @@ function render(still) {
 }
 
 
+document.getElementById("welcome-icon").src = new URL("../../assets/icon.png", import.meta.url).href;
 mountStage();
+let scope = "";
 initDesktop((snapshot) => {
-  db = Boolean(snapshot.account);
+  const next = JSON.stringify([snapshot.account, snapshot.repo]);
+  if (scope !== next) {
+    scope = next;
+    drafts.clear();
+    open.clear();
+    document.getElementById("list").replaceChildren();
+  }
+  db = Boolean(snapshot.repo);
   prs = snapshot.prs;
   actions = snapshot.actions;
   run = snapshot.ranAt ? { ranAt: snapshot.ranAt } : null;

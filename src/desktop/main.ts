@@ -1,17 +1,17 @@
 import { app, BrowserWindow, ipcMain, Menu, nativeImage, powerMonitor, safeStorage, shell, Tray } from "electron";
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import type { Action, ActionStatus, Message, Pull, Review, ReviewKey, Snapshot } from "../contracts";
 import { ReviewAgent } from "./codex";
-import { authorize, collect, GitHub, GitHubError, isAnchor, livePull, publish, refresh, reviewContext, type Grant } from "./github";
+import { authorize, collect, installedRepositories, GitHub, GitHubError, isAnchor, livePull, publish, refresh, reviewContext, type Grant } from "./github";
 
 const INTERVAL = 30 * 60 * 1000;
 const page = join(__dirname, "../renderer/index.html");
 const appIcon = join(__dirname, "app-icon.png");
-const config = JSON.parse(readFileSync(join(__dirname, "app-config.json"), "utf8")) as { githubClientId: string; githubRepo: string; ignoredApprover: string };
-const { githubClientId, githubRepo, ignoredApprover } = config;
+// Public device-flow identifier. User grants and repository choices stay on this device.
+const githubClientId = "Iv23liPfS1GhluXxFvNb";
 const development = !app.isPackaged && process.env.KOSMOS_DEVELOPMENT === "1";
 const rendererUrl = development ? "http://127.0.0.1:5173/" : pathToFileURL(page).href;
 
@@ -33,7 +33,7 @@ let rotation: Promise<Grant> | undefined;
 let generation = 0;
 let reviewBusy = new Set<string>();
 let chatBusy = new Set<string>();
-const empty = (): Snapshot => ({ account: null, prs: [], actions: {}, ranAt: null, scanning: false, error: null });
+const empty = (): Snapshot => ({ account: null, repo: null, prs: [], actions: {}, ranAt: null, scanning: false, error: null });
 let state = empty();
 
 interface SavedReview {
@@ -51,13 +51,13 @@ function write(key: string, value: unknown) {
 }
 function reviewId(key: ReviewKey) {
   if (!Number.isSafeInteger(key.number) || key.number < 1 || !/^[a-f0-9]{40}$/.test(key.head)) throw new Error("Invalid review reference.");
-  if (!state.account) throw new Error("Connect GitHub first.");
-  return `review:${githubRepo.toLowerCase()}:${state.account}:${key.number}:${key.head}`;
+  if (!state.account || !state.repo) throw new Error("Connect GitHub first.");
+  return `review:${state.repo.toLowerCase()}:${state.account}:${key.number}:${key.head}`;
 }
 const keyFor = (pr: Pull): ReviewKey => ({ number: pr.number, head: pr.head });
 function savedFor(pr: Pull) { return read<SavedReview>(reviewId(keyFor(pr))); }
 function broadcast(persist = false) {
-  if (persist && state.account) write(`queue:${githubRepo.toLowerCase()}:${state.account}`, { ...state, scanning: false, error: null });
+  if (persist && state.account && state.repo) write(`queue:${state.repo.toLowerCase()}:${state.account}`, { ...state, scanning: false, error: null });
   window?.webContents.send("snapshot:update", state);
 }
 function message(error: unknown) { return error instanceof Error ? error.message : String(error); }
@@ -71,16 +71,16 @@ function persistGrant(value: Grant) {
 async function github() {
   const existing = credentials;
   const session = generation;
-  if (!githubRepo) throw new Error("Set KOSMOS_GITHUB_REPO before building Kosmos.");
+  const repo = state.repo ?? "";
   if (!existing) throw new Error("Connect GitHub first.");
-  if (!existing.expiresAt || existing.expiresAt > Date.now() + 60000) return new GitHub(existing.access, githubRepo, ignoredApprover);
+  if (!existing.expiresAt || existing.expiresAt > Date.now() + 60000) return new GitHub(existing.access, repo);
   if (!existing.refresh) throw new Error("GitHub sign-in expired. Reconnect in Kosmos.");
   rotation ??= refresh(accountClientId, existing.refresh).then((value) => {
     if (generation !== session) throw new Error("GitHub account changed.");
     persistGrant(value);
     return value;
   }).finally(() => { rotation = undefined; });
-  return new GitHub((await rotation).access, githubRepo, ignoredApprover);
+  return new GitHub((await rotation).access, repo);
 }
 function updateRow(number: number, head: string, change: (row: Pull) => void) {
   const row = state.prs.find((item) => item.number === number && item.head === head);
@@ -110,6 +110,7 @@ async function runReviews(session: number) {
     try {
       const gh = await github();
       const { context, patches } = await reviewContext(gh, row.number, row.head);
+      if (session !== generation) return;
       const result = await agent.review(context);
       if (session !== generation) return;
       await livePull(await github(), row.number, row.head);
@@ -141,11 +142,12 @@ function startReviews() {
 }
 
 function scan(force = false) {
-  if (!state.account || !credentials) return Promise.resolve();
+  if (!state.account || !state.repo || !credentials) return Promise.resolve();
   if (scanJob) return scanJob;
   if (!force && state.ranAt && Date.now() - Date.parse(state.ranAt) < INTERVAL) return Promise.resolve();
   const session = generation;
   const account = state.account;
+  const actionsKey = actionsFor(account, state.repo);
   state.scanning = true;
   state.error = null;
   broadcast();
@@ -155,7 +157,7 @@ function scan(force = false) {
       if (session !== generation) return;
       state.prs = rows.map(hydrate);
       const current = new Set(rows.map((row) => `${row.number}:${row.head}`));
-      const stored = read<Record<string, ActionStatus>>(`actions:${account}`) || {};
+      const stored = read<Record<string, ActionStatus>>(actionsKey) || {};
       state.actions = Object.fromEntries(Object.entries(stored).filter(([key]) => {
         const [number, head] = key.split(":");
         return current.has(`${number}:${head}`);
@@ -175,7 +177,6 @@ function scan(force = false) {
 
 async function connect() {
   const clientId = githubClientId;
-  if (!clientId || !githubRepo) throw new Error("Set KOSMOS_GITHUB_CLIENT_ID and KOSMOS_GITHUB_REPO before building Kosmos.");
   if (state.account) throw new Error("Disconnect the current GitHub account first.");
   auth?.abort();
   const controller = new AbortController();
@@ -184,17 +185,46 @@ async function connect() {
   await shell.openExternal(flow.url);
   void (async () => {
     const value = await flow.finish();
-    const user = await new GitHub(value.access, githubRepo, ignoredApprover).json<{ login: string }>("/user");
+    const user = await new GitHub(value.access, "").json<{ login: string }>("/user");
     if (auth !== controller || controller.signal.aborted) return;
     generation++;
-    state = { ...empty(), ...read<Snapshot>(`queue:${githubRepo.toLowerCase()}:${user.login}`), account: user.login, scanning: false };
-    accountClientId = clientId;
-    write("identity", { login: user.login, clientId });
     persistGrant(value);
-    broadcast(true);
-    await scan(true);
+    write("identity", { login: user.login, clientId });
+    accountClientId = clientId;
+    state = { ...empty(), account: user.login };
+    broadcast();
   })().catch((error) => { if (!controller.signal.aborted) setError(error); });
   return { code: flow.code };
+}
+
+const actionsFor = (account: string, repo: string) => `actions:${repo.toLowerCase()}:${account}`;
+async function repositories() {
+  const session = generation;
+  const names = await installedRepositories(await github());
+  if (session !== generation) throw new Error("GitHub session changed.");
+  return names;
+}
+
+async function selectRepository(repo: string) {
+  const account = state.account;
+  const session = generation;
+  if (!account || !(await repositories()).includes(repo) || session !== generation) {
+    throw new Error("Select a repository with Kosmos installed.");
+  }
+  generation++;
+  const cached = read<Snapshot>(`queue:${repo.toLowerCase()}:${account}`);
+  state = { ...empty(), ...cached, account, repo, scanning: false, error: null };
+  write(`selection:${account}`, repo);
+  const key = actionsFor(account, repo);
+  const actions = read<Record<string, ActionStatus>>(key) || {};
+  for (const outcome of [...Object.values(actions), ...Object.values(state.actions)]) {
+    if (outcome.status !== "sending") continue;
+    outcome.status = "uncertain";
+    outcome.note = "Check the PR on GitHub before sending again.";
+  }
+  write(key, actions);
+  broadcast();
+  void scan(true);
 }
 
 function disconnect() {
@@ -214,6 +244,7 @@ async function act(action: Action) {
   const saved = savedFor(row);
   if (!saved) throw new Error("There is no review for this commit.");
   const account = state.account!;
+  const actionsKey = actionsFor(account, state.repo!);
   const session = generation;
   const expectedId = `a-${row.number}`;
   const draft = saved.review.comments.find((comment) => action.id === `c-${row.number}-${comment.id}`);
@@ -221,14 +252,14 @@ async function act(action: Action) {
   if (action.type === "approve" ? action.id !== expectedId : !draft || !body || body.length > 65000) throw new Error("Invalid review action.");
   const outcomeKey = `${row.number}:${row.head}:${action.id}`;
   const set = (value: ActionStatus) => {
-    const all = read<Record<string, ActionStatus>>(`actions:${account}`) || {};
-    write(`actions:${account}`, { ...all, [outcomeKey]: value });
+    const all = read<Record<string, ActionStatus>>(actionsKey) || {};
+    write(actionsKey, { ...all, [outcomeKey]: value });
     if (generation === session && state.prs.some((pr) => pr.number === row.number && pr.head === row.head)) {
       state.actions[action.id] = value;
       broadcast(true);
     }
   };
-  const previous = read<Record<string, ActionStatus>>(`actions:${account}`)?.[outcomeKey];
+  const previous = read<Record<string, ActionStatus>>(actionsKey)?.[outcomeKey];
   if (previous && previous.status !== "failed") throw new Error("This action was already sent or is awaiting confirmation on GitHub.");
   let sent = false;
   set({ status: "sending", body });
@@ -290,6 +321,9 @@ function addHandlers() {
     snapshot: () => state,
     scan: () => scan(true),
     "github:connect": connect,
+    "github:repositories": repositories,
+    "github:select": selectRepository,
+    "github:install": () => shell.openExternal("https://github.com/apps/kosmos-review/installations/new"),
     "github:disconnect": disconnect,
     "github:act": act,
     "chat:history": (key: ReviewKey) => read<SavedReview>(reviewId(key))?.history ?? [],
@@ -318,21 +352,13 @@ else {
     storage.exec("PRAGMA journal_mode = WAL; CREATE TABLE IF NOT EXISTS data (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
     const identity = read<{ login: string; clientId: string }>("identity");
     const encrypted = read<string>("grant");
-    if (identity && encrypted && safeStorage.isEncryptionAvailable()) {
+    if (identity?.clientId === githubClientId && encrypted && safeStorage.isEncryptionAvailable()) {
       try {
         credentials = JSON.parse(safeStorage.decryptString(Buffer.from(encrypted, "base64"))) as Grant;
-        state = { ...empty(), ...read<Snapshot>(`queue:${githubRepo.toLowerCase()}:${identity.login}`), account: identity.login, scanning: false };
+        state = { ...empty(), account: identity.login };
         accountClientId = identity.clientId;
-        const actions = read<Record<string, ActionStatus>>(`actions:${identity.login}`) || {};
-        for (const outcome of Object.values(actions)) if (outcome.status === "sending") {
-          outcome.status = "uncertain";
-          outcome.note = "Kosmos closed while sending. Check the PR on GitHub.";
-        }
-        write(`actions:${identity.login}`, actions);
-        for (const outcome of Object.values(state.actions)) if (outcome.status === "sending") {
-          outcome.status = "uncertain";
-          outcome.note = "Kosmos closed while sending. Check the PR on GitHub.";
-        }
+        const selected = read<string>(`selection:${identity.login}`);
+        if (selected) void selectRepository(selected).catch(setError);
       } catch { state.error = "Saved GitHub sign-in is unavailable. Connect again."; }
     }
     addHandlers();

@@ -1,0 +1,212 @@
+name: Release
+
+# Main-only nightly schedule and versioning. Publish both platforms
+# together, only after Developer ID signing, notarization and verification.
+on:
+  schedule:
+    # 05:00 UTC is midnight EST. Cron is always UTC, so this is 1am during daylight time.
+    - cron: '0 5 * * *'
+  workflow_dispatch:
+
+# Never run two releases at once — they'd race for the same version/tag.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    # A manual run can target any branch; only main releases.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-22.04
+    outputs:
+      needed: ${{ steps.changes.outputs.needed }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # need full history + tags to compare with the latest release
+
+      - name: Compare main with the latest release
+        id: changes
+        run: |
+          LATEST=$(git for-each-ref --count=1 --sort=-v:refname --format='%(refname:short)' \
+            'refs/tags/v*')
+          # Everything except these paths ships in the app or decides how it's built.
+          if [ -n "$LATEST" ] && git diff --quiet "$LATEST" HEAD -- . \
+            ':(exclude).claude' ':(exclude).github' ':(exclude)docs' ':(exclude)*.md'; then
+            echo "needed=false" >> "$GITHUB_OUTPUT"
+            echo "No app changes since $LATEST: nothing to release."
+          else
+            echo "needed=true" >> "$GITHUB_OUTPUT"
+            echo "App changed since ${LATEST:-the start of the repo}: releasing."
+          fi
+
+  version:
+    needs: changes
+    if: needs.changes.outputs.needed == 'true'
+    runs-on: ubuntu-22.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # need full history + tags for version resolution
+
+      - name: Setup Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests
+        run: npm test
+
+      - name: Determine version
+        id: version
+        run: |
+          git fetch --tags --force
+          TAGS=$(git tag -l 'v*')
+          # The node -e script is single-quoted on purpose: its ${...} are JS, not shell.
+          # shellcheck disable=SC2016
+          VERSION=$(TAGS="$TAGS" PKG="$(node -p "require('./package.json').version")" node -e '
+            const pkg = process.env.PKG;
+            const tags = (process.env.TAGS || "").split("\n")
+              .map(t => t.trim().replace(/^v/, ""))
+              .filter(v => /^\d+\.\d+\.\d+$/.test(v));
+            const cmp = (a, b) => {
+              const pa = a.split(".").map(Number), pb = b.split(".").map(Number);
+              for (let i = 0; i < 3; i++) { if (pa[i] !== pb[i]) return pa[i] - pb[i]; }
+              return 0;
+            };
+            tags.sort(cmp);
+            const latest = tags[tags.length - 1];
+            let v;
+            if (!latest) v = pkg;                 // first release: use package.json
+            else if (cmp(pkg, latest) > 0) v = pkg; // manual minor/major bump wins
+            else { const p = latest.split(".").map(Number); v = `${p[0]}.${p[1]}.${p[2] + 1}`; }
+            process.stdout.write(v);
+          ')
+          if git rev-parse "v$VERSION" >/dev/null 2>&1; then
+            echo "::error::Tag v$VERSION already exists — nothing to release"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Resolved release version: v$VERSION"
+
+  linux:
+    needs: version
+    runs-on: ubuntu-22.04
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm version "$VERSION" --no-git-tag-version --allow-same-version
+      - run: npm run build:linux
+      - name: Verify installers
+        run: |
+          test "$(dpkg-deb -f release/*.deb Architecture)" = amd64
+          test "$(dpkg-deb -f release/*.deb Version)" = "$VERSION"
+          release/*.AppImage --appimage-extract >/dev/null
+          test -x squashfs-root/AppRun
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-installers
+          path: |
+            release/*.deb
+            release/*.AppImage
+          if-no-files-found: error
+          retention-days: 1
+
+  release:
+    needs: [version, linux]
+    runs-on: macos-15
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Cache Electron downloads
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/Library/Caches/electron
+            ~/Library/Caches/electron-builder
+          key: electron-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: electron-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Stamp version into package.json (build-only, not committed)
+        run: npm version "$VERSION" --no-git-tag-version --allow-same-version
+
+      - name: Build app
+        run: npm run build
+
+      - name: Package universal app with Developer ID and notarize
+        env:
+          MAC_CERT_P12: ${{ secrets.MAC_CERT_P12 }}
+          MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          for key in MAC_CERT_P12 MAC_CERT_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID; do
+            if [ -z "${!key}" ]; then
+              echo "::error::Missing $key. Refusing to publish without Developer ID and notarization."
+              exit 1
+            fi
+          done
+          scripts/mac-signing-keychain.sh node_modules/.bin/electron-builder --mac --universal -c.forceCodeSigning=true \
+            -c.mac.hardenedRuntime=true -c.mac.notarize=true -c.dmg.sign=true --publish never
+          DMG="release/kosmos-$VERSION-universal.dmg"
+          codesign --verify --strict "$DMG"
+          xcrun notarytool submit "$DMG" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" \
+            --password "$APPLE_APP_SPECIFIC_PASSWORD" --wait
+          xcrun stapler staple "$DMG"
+          xcrun stapler validate "$DMG"
+
+      - name: Verify the signed app and the copy inside the DMG
+        run: |
+          APP=release/mac-universal/Kosmos.app
+          DMG="release/kosmos-$VERSION-universal.dmg"
+          scripts/verify-mac-signature.sh "$APP" "Developer ID Application"
+          scripts/verify-mac-signature.sh "$DMG" "Developer ID Application"
+          xcrun stapler validate "$APP"
+          spctl --assess --type execute --verbose "$APP"
+          hdiutil verify "$DMG"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-installers
+          path: release
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd release
+          shasum -a 256 *.dmg *.deb *.AppImage > SHA256SUMS
+          gh release create "v$VERSION" *.dmg *.deb *.AppImage SHA256SUMS \
+            --title "v$VERSION" --target "$GITHUB_SHA" --generate-notes

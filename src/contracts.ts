@@ -53,6 +53,7 @@ export interface ActionStatus {
 }
 export interface Snapshot {
   account: string | null;
+  repo: string | null;
   prs: Pull[];
   actions: Record<string, ActionStatus>;
   ranAt: string | null;
@@ -68,6 +69,9 @@ export interface DesktopAPI {
   subscribe(fn: (snapshot: Snapshot) => void): () => void;
   scan(): Promise<void>;
   connect(): Promise<{ code: string }>;
+  repositories(): Promise<string[]>;
+  selectRepository(repo: string): Promise<void>;
+  install(): Promise<void>;
   disconnect(): Promise<void>;
   act(action: Action): Promise<void>;
   history(key: ReviewKey): Promise<Message[]>;

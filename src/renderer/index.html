@@ -12,7 +12,14 @@
 <body>
 <div class="window-drag-zone" aria-hidden="true"></div>
 <canvas id="world" aria-hidden="true"></canvas>
-<div class="desk">
+<main id="welcome" hidden>
+  <div class="glass welcome-card">
+    <img id="welcome-icon" alt="" width="80" height="80">
+    <h1 class="ink" data-text="Kosmos">Kosmos</h1>
+    <button id="sign-in" class="gel send" type="button">Sign in with GitHub</button>
+  </div>
+</main>
+<div class="desk" hidden>
   <aside class="dock" aria-label="Queue controls">
     <h1 class="sr">PR Review Queue</h1>
     <div id="runAgo" class="label stamp">Last scan: loading</div>
@@ -40,6 +47,15 @@
   <header><h2 id="signin-title">Sign in with GitHub</h2><button id="close-signin" class="gel" type="button">Close</button></header>
   <p id="signin-status" role="status"></p><output id="device-code"></output>
   <button id="copy-device-code" class="gel" type="button" hidden>Copy code</button>
+  <div id="repo-picker" hidden>
+    <label for="repositories">Repository</label>
+    <select id="repositories"></select>
+    <p id="repo-status" role="status"></p>
+    <p>Kosmos sends eligible pull request diffs to your local Codex CLI for review. Sign in to Codex before scanning.</p>
+    <button class="gel send" id="use-repo" type="button" disabled>Open repository</button>
+    <button class="gel" id="install" type="button">Manage GitHub access</button>
+    <button class="gel" id="refresh-repos" type="button">Refresh</button>
+  </div>
   <button id="signout" class="gel" type="button" hidden>Disconnect GitHub</button>
 </dialog>
 <script type="module" src="./dashboard.ts"></script>

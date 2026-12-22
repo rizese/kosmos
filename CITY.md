@@ -40,7 +40,7 @@ The party tower at the centre keeps its rooftop (DJs, crowd, beams).
 
 ## Districts
 
-- **Islands of towers.** Near districts are clusters of 5–9 towers on a round island: a white shore, a lawn,
+- **Islands of towers.** Near districts are clusters of 5–9 towers on a round island: a sloping sandy shore, a lawn,
   trees and a cyan light ring. Far districts (900–1500 out) are denser and taller, from 230 to 530.
 - **Sky bridges** join each tower to its nearest neighbour at one to three heights, as Pinnacle@Duxton and Marina Bay
   do. Each is a glass tube with a light strip underneath.
