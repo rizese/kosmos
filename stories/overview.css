@@ -1,0 +1,29 @@
+.guide {
+  min-height: 100dvh; box-sizing: border-box; padding: clamp(24px, 4vw, 64px);
+  color: #0f9a7a; font: 16px/1.5 system-ui, sans-serif;
+  background: radial-gradient(ellipse at 90% 0, #bff9ef, transparent 52%), linear-gradient(#d9eeff, #f8fcff);
+  header { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 650; }
+  header img { user-select: none; width: 52px; }
+  .wordmark { width: 150px; filter: drop-shadow(0 -1px white) drop-shadow(0 1px #066974) drop-shadow(0 2px 2px #00536499); }
+  h1 { margin: 18px 0 0; font-size: clamp(30px, 4vw, 55px); line-height: 1.12; letter-spacing: -.045em; }
+  p { margin: 8px 0 18px; color: #0b78e0; }
+  h2 { font-size: 21px; margin: 28px 0 10px; }
+  nav { display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; }
+  nav a {
+    position: relative; display: grid; align-content: start; gap: 4px; padding: 20px;
+    color: inherit; text-decoration: none; border: 1px solid white; border-radius: 18px;
+    background: #ffffffbf; box-shadow: 0 6px 20px #17549610;
+  }
+  nav a:hover, nav a:focus-visible { background: white; outline: 2px solid #0780ca; }
+  nav:first-of-type a:not(:last-child)::after { content: "→"; position: absolute; top: 44%; right: -21px; }
+  span { color: #0469ac; font: 600 13px/2 monospace; }
+  small { color: #0b78e0; font-size: 14px; }
+  .branches span { display: none; }
+  .levels { grid-template-columns: 1fr; gap: 10px; }
+  .levels a { grid-template-columns: 40px 160px 1fr; align-items: center; padding: 14px 20px; }
+  @media (max-width: 790px) {
+    nav, .levels a { grid-template-columns: 1fr; gap: 8px; }
+    nav:first-of-type a::after { display: none; }
+    nav a { padding: 12px 18px; }
+  }
+}

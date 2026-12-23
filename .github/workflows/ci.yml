@@ -27,3 +27,7 @@ jobs:
         run: |
           node_modules/.bin/electron-builder --linux --x64 --dir --publish never
           xvfb-run -a node scripts/test-packaged.mjs release/linux-unpacked/kosmos
+      - name: Test polished onboarding and review flows with sample data
+        run: |
+          npm run build-storybook
+          xvfb-run -a node scripts/test-preview.mjs
