@@ -4,6 +4,9 @@ export default { title: "Key Experiences/Onboarding" };
 
 // Welcome runs the whole flow. The other stories start at individual checkpoints.
 export const Welcome = story("welcome");
+export const GitHubCLI = story("github-cli");
+export const NothingEligible = story("nothing-eligible");
+export const OnlyMyPRs = story("only-mine");
 export const OpeningGitHub = { ...story("opening"), name: "Opening GitHub" };
 export const DeviceCode = story("signin");
 export const ConnectionError = story("connection-error");

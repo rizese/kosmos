@@ -9,11 +9,13 @@ function subscribe<T>(channel: string, fn: (value: T) => void) {
 
 const api: DesktopAPI = {
   checkReviewers: () => ipcRenderer.invoke("reviewer:check"),
-  chooseReviewer: (provider, automatic) => ipcRenderer.invoke("reviewer:choose", provider, automatic),
+  chooseReviewer: (provider) => ipcRenderer.invoke("reviewer:choose", provider),
   installGuide: (provider) => ipcRenderer.invoke("reviewer:guide", provider),
   snapshot: () => ipcRenderer.invoke("snapshot"),
   subscribe: (fn) => subscribe<Snapshot>("snapshot:update", fn),
   scan: () => ipcRenderer.invoke("scan"),
+  hasGitHubCli: () => ipcRenderer.invoke("github:has-cli"),
+  connectCli: () => ipcRenderer.invoke("github:cli"),
   connect: () => ipcRenderer.invoke("github:connect"),
   review: (key) => ipcRenderer.invoke("review", key),
   disconnect: () => ipcRenderer.invoke("github:disconnect"),

@@ -61,6 +61,7 @@ export interface ActionStatus {
   url?: string;
 }
 export interface Snapshot {
+  viaCli?: boolean;
   reviewer?: Provider | null;
   automatic?: boolean;
   reviewerIssue?: ProviderIssue;
@@ -77,11 +78,13 @@ export interface ChatUpdate { streamId: string; delta: string }
 
 export interface DesktopAPI {
   checkReviewers(): Promise<ProviderChecks>;
-  chooseReviewer(provider: Provider | null, automatic: boolean): Promise<void>;
+  chooseReviewer(provider: Provider | null): Promise<void>;
   installGuide(provider: Provider): Promise<void>;
   snapshot(): Promise<Snapshot>;
   subscribe(fn: (snapshot: Snapshot) => void): () => void;
   scan(): Promise<void>;
+  hasGitHubCli(): Promise<boolean>;
+  connectCli(): Promise<void>;
   connect(): Promise<{ code: string }>;
   review(key: ReviewKey): Promise<void>;
   disconnect(): Promise<void>;

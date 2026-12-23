@@ -86,12 +86,12 @@ function fizz(from) {
     switcher.append(bubble); bubble.addEventListener("animationend", () => bubble.remove());
   }
 }
-function setView(next, focus) {
+function setView(next, focus, remember = true) {
   const tab = tabs.find((each) => each.dataset.list === next);
   if (focus) tab.focus();
   if (next === view) return;
   const travel = next === "mine" ? 1 : -1;
-  view = next; localStorage.setItem("prView", view);
+  view = next; if (remember) localStorage.setItem("prView", view);
   switcher.dataset.side = view;
   tabs.forEach((each) => { const on = each === tab; each.setAttribute("aria-selected", on); each.tabIndex = on ? 0 : -1; });
   document.getElementById("list").setAttribute("aria-labelledby", tab.id);
@@ -278,14 +278,14 @@ function render(still) {
     el("section", { class: "group", id: "g-" + key, "data-key": "g-" + key },
       el("h2", {}, el("span", { class: "orb", "data-tone": key, "aria-hidden": "true" }, glyph), el("span", { class: "ink" }, label)),
       byState[key].sort((first, second) => second.updatedAt.localeCompare(first.updatedAt)).map(prCard)));
-  morph(document.getElementById("list"), groups.length ? groups : [el("p", { class: "glass empty", "data-key": "empty-" + view }, scanning ? "Scan in progress" : view === "mine" ? "You have no open pull requests." : "No open assignments or review requests.")], still);
+  morph(document.getElementById("list"), groups.length ? groups : [el("p", { class: "glass empty", "data-key": "empty-" + view }, scanning ? "Scan in progress" : scanError ? "Couldn’t confirm the full list of PRs." : view === "mine" ? "You have no open pull requests." : "No open assignments or review requests.")], still);
 }
 
 
 document.getElementById("wordmark").src = new URL("../../assets/kosmos.svg", import.meta.url).href;
 document.getElementById("welcome-icon").src = new URL("../../assets/icon.png", import.meta.url).href;
 mountStage();
-let scope = "";
+let scope = "", scanError = false;
 initDesktop((snapshot) => {
   const next = snapshot.account;
   if (scope !== next) {
@@ -295,11 +295,14 @@ initDesktop((snapshot) => {
     open.clear();
     document.getElementById("list").replaceChildren();
   }
+  const firstResult = !run || !db;
+  scanError = !!snapshot.error;
   db = Boolean(snapshot.account);
   prs = snapshot.prs;
   actions = snapshot.actions;
   run = snapshot.ranAt ? { ranAt: snapshot.ranAt } : null;
   scanning = snapshot.scanning;
+  if (firstResult && run && !scanError && !scanning && prs.length && prs.every(pr => listOf(pr) === "mine") && !localStorage.getItem("prView")) setView("mine", false, false);
   showScan(scanning);
   say(snapshot.error || "");
   render();

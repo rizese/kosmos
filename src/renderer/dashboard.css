@@ -348,5 +348,9 @@ dialog [hidden] { display: none; }
 
 code, pre, kbd { font-family: var(--mono); }
 
-.auto-choice { display: flex; align-items: center; gap: 8px; font-weight: 700; cursor: pointer; }
-.auto-choice input { width: 18px; height: 18px; accent-color: var(--sky); }
+#review-progress:not([hidden]) {
+  align-self: center; margin: 1.4vh 10px 0; padding: 9px 18px;
+  display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 10px;
+  background-color: rgb(255 255 255 / 86%); color: var(--sky); font-weight: 700;
+  text-align: center; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere;
+}

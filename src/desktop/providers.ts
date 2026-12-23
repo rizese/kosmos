@@ -15,7 +15,7 @@ function allowedPath(path: string) {
     location.startsWith(join(homedir(), folder) + sep));
 }
 
-export function executable(provider: Provider) {
+export function executable(provider: Provider | "gh") {
   const override = process.env[`KOSMOS_${provider.toUpperCase()}_PATH`];
   if (override) return allowedPath(override) ? override : "/dev/null";
   const folders = [

@@ -4,11 +4,11 @@ Kosmos is an Electron app for reviewing GitHub pull requests. It shows assignmen
 
 ## Install
 
-Download the universal macOS DMG, Linux x64 AppImage or Debian package from [Releases](https://github.com/rizese/kosmos/releases). Sign in with GitHub and enter the device code. **Inbox** shows open assignments and review requests across repositories. **Mine** shows your open PRs, including any you assigned to yourself.
+Download the universal macOS DMG, Linux x64 AppImage or Debian package from [Releases](https://github.com/rizese/kosmos/releases). Continue with your signed-in GitHub CLI or use GitHub’s browser device code if the CLI is unavailable. **Inbox** shows open assignments and review requests across repositories. **Mine** shows your open PRs, including any you assigned to yourself.
 
 GitHub OAuth’s `repo` scope includes read and write access to private repositories. Organization policies and SSO can limit access. No repository selection or GitHub App installation is required.
 
-After GitHub sign-in, choose an installed Codex or Claude Code CLI, or continue with GitHub alone. Select **Automatically review eligible Inbox PRs** to queue reviews after each scan. Open your username to change reviewers or turn automation off. Requesting a review sends the PR description and diff to the selected provider. Comments and approvals require separate clicks.
+After GitHub sign-in, choose an installed Codex or Claude Code CLI, or continue with GitHub alone. Choosing a reviewer queues eligible Inbox PRs after each successful scan, including private PRs, and uses provider quota. Your authored PRs stay manual. Open your username to change reviewers or turn automation off. Requesting a review sends the PR description and diff to the selected provider. Comments and approvals require separate clicks.
 
 ## Run locally
 
@@ -25,7 +25,7 @@ See [DESKTOP.md](DESKTOP.md) for GitHub OAuth, Codex review, and macOS or Linux 
 
 After `npm install`, run `npm run storybook` and open [Overview](http://127.0.0.1:6006/?path=/story/overview--overview). Follow the review flow under **Key Experiences**, inspect individual steps under **Experience Parts**, or compare shared dialogs and status indicators under **Global Components**.
 
-Start with [Welcome](http://127.0.0.1:6006/?path=/story/key-experiences-onboarding--welcome) under Key Experiences → Onboarding. Select **Sign in with GitHub**, then **Simulate GitHub approval**. Choose **Use Codex**. After the first scan, expand a PR and choose **Review with Codex**. Disconnect from the account menu to start over.
+Start with [Welcome](http://127.0.0.1:6006/?path=/story/key-experiences-onboarding--welcome) under Key Experiences → Onboarding. Select **Sign in with GitHub**, then **Simulate GitHub approval**. Choose **Review Inbox with Codex**. After the first scan, watch reviews start and expand a completed PR. Disconnect from the account menu to start over.
 
 Find Text, Fonts, Palette and Buttons under **Global Components**. Kosmos bundles [02.10 italic by Fenotype](https://www.dafont.com/0210.font), Istok Web and Source Code Pro. The two Fontsource packages include their license texts in the build. Planet Kosmos is used only for the outlined wordmark in `assets/kosmos.svg`. The logo needs no installed font.
 
