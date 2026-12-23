@@ -43,6 +43,7 @@
   <p id="chat-context"></p>
   <div id="messages" role="log" aria-live="polite"></div>
   <form id="ask"><label for="question">Question</label><textarea id="question" required maxlength="8000"></textarea><button class="gel">Ask Codex</button></form>
+  <button id="chat-reviewer" type="button" class="gel xs">Change reviewer</button>
   <p id="chat-status" role="status"></p>
 </dialog>
 <dialog class="glass" id="signin" aria-labelledby="signin-title">
@@ -53,7 +54,19 @@
     <button id="copy-device-code" class="gel" type="button" hidden>Copy code</button>
   </div>
   <p>Kosmos Desktop requests GitHub’s <code>repo</code> scope to include private PRs. This grants read and write access. Organization policies or SSO may limit which PRs appear.</p>
+  <button id="manage-reviewer" class="gel" type="button" hidden>Set up reviews</button>
   <button id="signout" class="gel" type="button" hidden>Disconnect GitHub</button>
+</dialog>
+<dialog class="glass" id="reviewers" aria-labelledby="reviewer-title">
+  <header><h2 class="ink" id="reviewer-title">Choose a reviewer</h2><button id="close-reviewers" class="gel" type="button">Close</button></header>
+  <p id="reviewer-scan" hidden>Scan in progress</p>
+  <label class="auto-choice"><input type="checkbox" id="auto-review"> Automatically review eligible Inbox PRs</label>
+  <p class="reviewer-note">Send current and future assignments and review requests across all repositories, including private ones. Uses provider quota. Leave unchecked for manual reviews.</p>
+  <div class="reviewer-list"></div>
+  <p role="status"></p>
+  <p class="reviewer-note">Your reviewer receives the PR description and diff. Chat also shares the review and recent messages, even when you switch providers. You decide what to post or approve.</p>
+  <div class="row"><button class="gel" id="check-reviewers" type="button">Check again</button>
+    <button class="gel" id="skip-reviewer" type="button">Continue with GitHub only</button></div>
 </dialog>
 <script type="module" src="./dashboard.ts"></script>
 </body>

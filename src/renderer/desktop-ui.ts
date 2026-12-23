@@ -1,3 +1,4 @@
+import { openReviewers, reviewerName, setupReviewers } from "./reviewer-ui";
 import type { DesktopAPI, Message, ReviewKey, Snapshot } from "../contracts";
 
 declare global { interface Window { kosmos: DesktopAPI } }
@@ -38,6 +39,7 @@ export function openReviewChat(pr: ReviewKey & { title: string }) {
 }
 
 export function initDesktop(onSnapshot: (snapshot: Snapshot) => void) {
+  const updateReviewer = setupReviewers();
   const signin = get<HTMLDialogElement>("signin");
   const github = get<HTMLButtonElement>("github");
   const signout = get<HTMLButtonElement>("signout");
@@ -89,11 +91,12 @@ export function initDesktop(onSnapshot: (snapshot: Snapshot) => void) {
     const key = selected;
     const text = question.value.trim();
     if (!key || !text || activeStream) return;
+    if (!reviewerName()) return openReviewers();
     const streamId = crypto.randomUUID();
     activeStream = streamId;
     question.disabled = true;
     question.value = "";
-    status.textContent = "Codex is thinking…";
+    status.textContent = reviewerName() + " is thinking…";
     addMessage({ role: "user", text });
     streamingNode = addMessage({ role: "assistant", text: "" });
     try {
@@ -107,7 +110,7 @@ export function initDesktop(onSnapshot: (snapshot: Snapshot) => void) {
         streamingNode?.remove();
         messages.querySelector("p:last-child")?.remove();
         question.value = text;
-        status.textContent = (error as Error).message;
+        status.textContent = (error as Error).message.replace(/^Error invoking remote method .+?: (?:\w*Error: )?/, "");
       }
     } finally {
       if (activeStream === streamId) activeStream = undefined;
@@ -140,6 +143,7 @@ export function initDesktop(onSnapshot: (snapshot: Snapshot) => void) {
       code.textContent = "";
       copyCode.hidden = true;
     } else if (snapshot.error) setupStatus.textContent = snapshot.error;
+    updateReviewer(snapshot);
     onSnapshot(snapshot);
   };
   const unsubscribe = api.subscribe(apply);

@@ -23,11 +23,19 @@ Kosmos searches open PRs assigned to you, requesting your review, or authored by
 
 GitHub calls run in Electron's main process using user access tokens. On Linux, session persistence requires an available secure credential store. If one is unavailable, the login stays in memory until the process exits. Use **Disconnect GitHub** to clear the locally stored login.
 
-## Codex and review chat
+## Reviewers and chat
 
-Scanning works without Codex. To send one PR’s description and diff for review, install and sign in to the Codex CLI and click **Review with Codex** on the expanded card. Kosmos finds it on PATH or uses the bundled CLI from the macOS ChatGPT installation when present. Set `KOSMOS_CODEX_PATH` to choose a different executable. If the agent cannot connect, the PR card shows the error and you can retry from the card.
+After connecting GitHub, choose Codex or Claude Code, or continue with GitHub only. Kosmos remembers the choice per GitHub login. To switch or turn reviews off, click your username and open reviewer settings. Kosmos never switches providers automatically.
 
-Kosmos runs the Codex App Server locally. It invokes enabled matching skills reported by the server (`code-review`, `dumbdown`, and `socratic-review`). For installations without those skills, it uses the review and drafting behavior from the runbook as its prompt. The original Claude-specific orchestration and artifact DB instructions do not travel to the app.
+Kosmos checks the local CLI sign-in and required command options during setup, at launch for configured users, and before each review or chat request. These checks do not send PR content or guarantee that the service will accept a request. If a session expires, open **Check reviewer** from the PR or **Fix reviewer** from chat. Run `codex login` or `claude auth login` in Terminal and select **Check again**. Retry the request yourself. Chat restores a failed question while its dialog stays open.
+
+Install the [Codex CLI](https://developers.openai.com/codex/cli/) or [Claude Code](https://code.claude.com/docs/en/setup). Kosmos checks the macOS ChatGPT and Codex bundles for Codex, then PATH and standard local installation folders. Set `KOSMOS_CODEX_PATH` or `KOSMOS_CLAUDE_PATH` to override the executable. Kosmos stores the selection, not provider credentials.
+
+Claude Code runs in print mode with restricted settings, no built-in tools, no external MCP servers, and no session persistence. Kosmos passes the request over standard input. Chat displays the completed reply. Switching providers means the next chat request sends the saved review and recent chat to the newly selected provider.
+
+Kosmos runs Codex App Server from a dedicated application data directory. It supplies review instructions directly and disables apps, plugins, shell tools and shell snapshots. Both providers run with macOS restrictions on personal folders. See [Mac encryption](MAC_ENCRYPTION.md).
+
+The optional **Automatically review eligible Inbox PRs** setting queues assignments and review requests one at a time after scanning. This includes private repos and uses the provider’s quota. Authored PRs stay manual. Switching to manual or GitHub only stops new dispatches. Work already sent can finish. Existing reviews are reused for the same account, repo, PR and commit.
 
 Reviews and follow-up conversations are saved per PR commit. The app supplies the reviewed diff, findings, summary, drafts, and recent conversation to each follow-up turn. GitHub posting is an explicit button action and checks the current PR head. Comment publication is immediate after the click, so the artifact's polling-based Undo is absent. A network interruption during a write shows an uncertain result so it can be checked on GitHub before another attempt.
 

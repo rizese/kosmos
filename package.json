@@ -24,6 +24,8 @@
   },
   "devDependencies": {
     "@electron/asar": "3.4.1",
+    "@fontsource/istok-web": "5.3.1",
+    "@fontsource/source-code-pro": "5.3.2",
     "@storybook/html-vite": "11.0.7",
     "@types/node": "24.19.2",
     "@types/three": "0.160.0",

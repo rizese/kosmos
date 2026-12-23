@@ -17,7 +17,7 @@ export async function showDashboard(scene: string) {
     trigger.focus();
     trigger.click();
   }
-  const chat = ["conversation", "question", "long-chat"].includes(scene);
+  const chat = ["conversation", "question", "long-chat", "chat-expired"].includes(scene);
   if (scene === "account") activate("#github");
   if (signInScenes.includes(scene)) activate("#sign-in");
   if (chat || reviewScenes.includes(scene) || ["draft", "ready", "findings", "comment"].includes(scene)) {

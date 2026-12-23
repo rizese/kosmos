@@ -1,11 +1,13 @@
 import { app, BrowserWindow, ipcMain, Menu, nativeImage, powerMonitor, safeStorage, shell, Tray } from "electron";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { actionKey } from "../contracts";
 import type { Action, ActionStatus, Message, Pull, Review, ReviewKey, Snapshot } from "../contracts";
-import { ReviewAgent } from "./codex";
+import type { Provider } from "../contracts";
+import { checkReviewers, checkProvider, isProvider, ReviewerError } from "./providers";
+import { validateReview, withReviewer } from "./reviewer";
 import { authorize, collect, GitHub, GitHubError, isAnchor, livePull, publish, refresh, reviewContext, type Grant } from "./github";
 
 const INTERVAL = 30 * 60 * 1000;
@@ -16,7 +18,21 @@ const githubClientId = "Ov23liflXFaqdYoNSEjA";
 const development = !app.isPackaged && process.env.KOSMOS_DEVELOPMENT === "1";
 const rendererUrl = development ? "http://127.0.0.1:5173/" : pathToFileURL(page).href;
 
-if (development) {
+// Electron derives its macOS Keychain service from app.name before ready.
+// Preserve the existing profile, but never ask a signed build to unlock a
+// key created by Electron in development or by an ad-hoc test build.
+const customProfile = app.commandLine.hasSwitch("user-data-dir");
+const signedChannel = app.isPackaged &&
+  JSON.parse(readFileSync(join(app.getAppPath(), "package.json"), "utf8")).kosmosChannel === "release";
+const storageName = process.platform !== "darwin" ? undefined
+  : customProfile ? "Kosmos Test" : signedChannel ? "Kosmos Desktop" : "Kosmos Dev";
+if (storageName) {
+  const profile = app.getPath("userData");
+  app.setName(storageName);
+  app.setPath("userData", profile);
+}
+const canPersist = !app.commandLine.hasSwitch("use-mock-keychain") && storageName !== "Kosmos Test";
+if (!customProfile && (development || storageName === "Kosmos Dev")) {
   const devData = join(app.getPath("appData"), "Kosmos Dev");
   mkdirSync(devData, { recursive: true, mode: 0o700 });
   app.setPath("userData", devData);
@@ -24,7 +40,7 @@ if (development) {
 let window: BrowserWindow | undefined;
 let tray: Tray;
 let storage: DatabaseSync;
-let agent: ReviewAgent;
+let agentDir: string;
 let auth: AbortController | undefined;
 let scanJob: Promise<void> | undefined;
 let credentials: Grant | undefined;
@@ -64,11 +80,17 @@ function broadcast() {
 function message(error: unknown) { return error instanceof Error ? error.message : String(error); }
 function setError(error: unknown) { state.error = message(error); broadcast(); }
 function persistGrant(value: Grant) {
-  if (safeStorage.isEncryptionAvailable() && (process.platform !== "linux" || safeStorage.getSelectedStorageBackend() !== "basic_text")) {
-    write("grant", safeStorage.encryptString(JSON.stringify(value)).toString("base64"));
-  } else {
-    storage.prepare("DELETE FROM data WHERE key = ?").run("grant");
+  let encrypted: string | undefined;
+  try {
+    if (canPersist && safeStorage.isEncryptionAvailable() &&
+        (process.platform !== "linux" || safeStorage.getSelectedStorageBackend() !== "basic_text")) {
+      encrypted = safeStorage.encryptString(JSON.stringify(value)).toString("base64");
+    }
+  } catch {
+    // Denial must never cause a plaintext fallback or abort the first scan.
   }
+  if (encrypted) write("grant", encrypted);
+  else storage.prepare("DELETE FROM data WHERE key = ?").run("grant");
   credentials = value;
 }
 async function github(repo = "") {
@@ -101,7 +123,59 @@ function hydrate(pr: Pull) {
   return pr;
 }
 
-async function review(key: ReviewKey) {
+let reviewerKey = "";
+function signedIn(account: string, userId?: number): Snapshot {
+  reviewerKey = "review-settings:" + (userId ?? account);
+  const saved = read<{ provider: Provider | null; automatic: boolean }>(reviewerKey);
+  if (saved && (saved.provider === null || isProvider(saved.provider))) {
+    return { ...empty(), account, reviewer: saved.provider, automatic: !!saved.provider && saved.automatic === true };
+  }
+  const reviewer = read<Provider | null>("reviewer:" + account);
+  return { ...empty(), account, reviewer: isProvider(reviewer) || reviewer === null ? reviewer : undefined };
+}
+
+async function chooseReviewer(provider: Provider | null, automatic: boolean) {
+  const session = generation;
+  if (!state.account || (provider !== null && !isProvider(provider))) throw new Error("Invalid reviewer selection.");
+  if (provider) {
+    const status = await checkProvider(provider, agentDir);
+    if (status !== "ready") throw new ReviewerError(provider, status);
+  }
+  if (session !== generation) throw new Error("GitHub account changed.");
+  state.automatic = !!provider && automatic === true;
+  write(reviewerKey, { provider, automatic: state.automatic });
+  state.reviewer = provider;
+  state.reviewerIssue = undefined;
+  broadcast();
+  startQueue();
+}
+
+let running = false;
+function startQueue() {
+  if (running) return;
+  running = true;
+  void drainQueue().catch(setError).finally(() => { running = false; });
+}
+
+async function drainQueue() {
+  while (state.automatic && state.reviewer && !state.reviewerIssue && !state.scanning) {
+    const row = state.prs.find(pr => pr.list === "assigned" && pr.state === "new" &&
+      !pr.skip && !pr.reviewError && !pr.reviewing && !pr.summary && !reviewBusy.has(reviewId(pr)));
+    if (!row) break;
+    await review(row, true);
+  }
+}
+
+function reviewerFailure(error: unknown) {
+  if (error instanceof ReviewerError && error.provider === state.reviewer) {
+    state.reviewerIssue = error.issue;
+    broadcast();
+  }
+}
+
+async function review(key: ReviewKey, automatic = false) {
+  const provider = state.reviewer;
+  if (!provider) throw new Error("Choose a reviewer first.");
   const session = generation;
   const row = state.prs.find((pr) => matches(pr, key));
   if (!row || row.skip || savedFor(row)) return;
@@ -113,11 +187,17 @@ async function review(key: ReviewKey) {
     const gh = await github(row.repo);
     const { context, patches } = await reviewContext(gh, row.number, row.head);
     if (session !== generation) return;
-    const result = await agent.review(context);
+    const result = await withReviewer(provider, agentDir, async agent => {
+      if (session !== generation || provider !== state.reviewer) throw new Error("Reviewer changed.");
+      if (automatic && (!state.automatic || !state.prs.some(pr => matches(pr, row) && !pr.skip && pr.list === "assigned"))) {
+        throw new Error("Automatic review stopped.");
+      }
+      return validateReview(await agent.review(context));
+    });
+    if (session === generation && provider === state.reviewer) state.reviewerIssue = undefined;
     if (session !== generation) return;
     await livePull(await github(row.repo), row.number, row.head);
     if (session !== generation) return;
-    if (!result.summary || !Array.isArray(result.comments)) throw new Error("Codex returned an invalid review.");
     const comments = result.comments.filter((draft) => typeof draft.body === "string" && draft.body.trim().endsWith("?") &&
       Number.isSafeInteger(draft.line) && isAnchor(patches, draft.path, draft.line))
       .map((draft, index) => ({ ...draft, id: String(index + 1) }));
@@ -127,17 +207,22 @@ async function review(key: ReviewKey) {
       hydrate(pr);
     });
   } catch (error) {
+    const cancelled = provider !== state.reviewer || (automatic && !state.automatic);
+    if (session === generation && !cancelled) reviewerFailure(error);
     if (session === generation) updateRow(row, (pr) => {
       if (pr.state === "processing") pr.state = "new";
       pr.reviewing = false;
-      pr.reviewError = `Review needs attention: ${message(error)}`;
+      if (!cancelled) pr.reviewError = `Review needs attention: ${message(error)}`;
     });
   } finally { reviewBusy.delete(id); }
 }
 
 function scan(force = false) {
   if (!state.account || !credentials) return Promise.resolve();
-  if (scanJob) return scanJob;
+  if (scanJob) {
+    if (force && !state.scanning) { state.scanning = true; broadcast(); }
+    return scanJob;
+  }
   if (!force && state.ranAt && Date.now() - Date.parse(state.ranAt) < INTERVAL) return Promise.resolve();
   const session = generation;
   const account = state.account;
@@ -174,7 +259,7 @@ function scan(force = false) {
       if (session === generation) state.error = message(error);
     } finally {
       scanJob = undefined;
-      if (session === generation) { state.scanning = false; broadcast(); }
+      if (session === generation) { state.scanning = false; broadcast(); if (state.ranAt && !state.error) startQueue(); }
       else if (state.account && credentials) void scan();
     }
   })();
@@ -191,13 +276,13 @@ async function connect() {
   await shell.openExternal(flow.url);
   void (async () => {
     const value = await flow.finish();
-    const user = await new GitHub(value.access, "").json<{ login: string }>("/user");
+    const user = await new GitHub(value.access, "").json<{ login: string; id: number }>("/user");
     if (auth !== controller || controller.signal.aborted) return;
     generation++;
     persistGrant(value);
-    write("identity", { login: user.login, clientId });
+    write("identity", { login: user.login, userId: user.id, clientId, storageName });
     accountClientId = clientId;
-    state = { ...empty(), account: user.login };
+    state = signedIn(user.login, user.id);
     void scan(true);
   })().catch((error) => { if (!controller.signal.aborted) setError(error); });
   return { code: flow.code };
@@ -262,18 +347,30 @@ async function ask(key: ReviewKey, question: string, streamId: string) {
   if (typeof question !== "string" || !question.trim() || question.length > 8000 ||
       typeof streamId !== "string" || streamId.length > 64) throw new Error("Invalid question.");
   const id = reviewId(key);
+  const provider = state.reviewer;
+  if (!provider) throw new Error("Choose a reviewer first.");
   const saved = read<SavedReview>(id);
   if (!saved || chatBusy.has(id)) throw new Error("The review language model is already working, or this review is unavailable.");
   const session = generation;
   chatBusy.add(id);
   try {
-    const answer = await agent.ask(saved.context, saved.review, saved.history, question, (delta) => {
-      if (generation === session) window?.webContents.send("chat:delta", { streamId, delta });
+    const answer = await withReviewer(provider, agentDir, async agent => {
+      if (session !== generation || provider !== state.reviewer) throw new Error("Reviewer changed.");
+      return agent.ask(saved.context, saved.review, saved.history, question, (delta: string) => {
+        if (generation === session) window?.webContents.send("chat:delta", { streamId, delta });
+      });
     });
+    if (session === generation && provider === state.reviewer && state.reviewerIssue) {
+      state.reviewerIssue = undefined;
+      broadcast();
+    }
     if (generation !== session) throw new Error("GitHub account changed.");
     saved.history.push({ role: "user", text: question }, { role: "assistant", text: answer });
     write(id, saved);
     return saved.history;
+  } catch (error) {
+    if (session === generation) reviewerFailure(error);
+    throw error;
   } finally { chatBusy.delete(id); }
 }
 
@@ -299,9 +396,18 @@ function showWindow() {
 function addHandlers() {
   const handlers = {
     snapshot: () => state,
+    "reviewer:check": () => {
+      if (!state.account) throw new Error("Connect GitHub first.");
+      return checkReviewers(agentDir);
+    },
+    "reviewer:choose": chooseReviewer,
+    "reviewer:guide": (provider: Provider) => {
+      if (!isProvider(provider)) throw new Error("Unknown reviewer.");
+      return shell.openExternal(provider === "codex" ? "https://developers.openai.com/codex/cli/" : "https://code.claude.com/docs/en/setup");
+    },
     scan: () => scan(true),
     "github:connect": connect,
-    review,
+    review: (key: ReviewKey) => review(key),
     "github:disconnect": disconnect,
     "github:act": act,
     "chat:history": (key: ReviewKey) => read<SavedReview>(reviewId(key))?.history ?? [],
@@ -323,17 +429,17 @@ else {
   app.on("window-all-closed", () => {});
   void app.whenReady().then(() => {
     const dir = app.getPath("userData");
-    const agentDir = join(dir, "agent");
+    agentDir = join(dir, "agent");
     mkdirSync(agentDir, { recursive: true, mode: 0o700 });
-    agent = new ReviewAgent(agentDir);
     storage = new DatabaseSync(join(dir, "kosmos.sqlite"));
     storage.exec("PRAGMA journal_mode = WAL; CREATE TABLE IF NOT EXISTS data (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
-    const identity = read<{ login: string; clientId: string }>("identity");
+    const identity = read<{ login: string; userId?: number; clientId: string; storageName?: string }>("identity");
     const encrypted = read<string>("grant");
-    if (identity?.clientId === githubClientId && encrypted && safeStorage.isEncryptionAvailable()) {
+    if (canPersist && identity?.clientId === githubClientId && identity.storageName === storageName && encrypted) {
       try {
+        if (!safeStorage.isEncryptionAvailable()) throw new Error("Secure storage is unavailable.");
         credentials = JSON.parse(safeStorage.decryptString(Buffer.from(encrypted, "base64"))) as Grant;
-        state = { ...empty(), account: identity.login };
+        state = signedIn(identity.login, identity.userId);
         accountClientId = identity.clientId;
       } catch { state.error = "Saved GitHub sign-in is unavailable. Connect again."; }
     }

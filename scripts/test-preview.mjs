@@ -20,6 +20,9 @@ try {
   await page.locator("#signin.glass .demo-approval").waitFor();
   assert.equal(await page.locator("#device-code").textContent(), "DEMO-1234");
   await page.locator(".demo-approval").click();
+  await page.locator("#list").getByText("Scan in progress", { exact: true }).waitFor();
+  await page.locator("#reviewers [data-provider=claude]").waitFor();
+  await page.getByRole("button", { name: "Use Codex" }).click();
   await page.locator("#list details.win summary").first().click();
   await page.getByRole("button", { name: "Review with Codex" }).first().click();
   await page.getByRole("button", { name: "Ask about this review" }).first().click();

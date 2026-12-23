@@ -1,5 +1,5 @@
 import { actionKey } from "../src/contracts";
-import type { DesktopAPI, Finding, Message, Pull, Snapshot } from "../src/contracts";
+import type { DesktopAPI, ProviderChecks, Finding, Message, Pull, Snapshot } from "../src/contracts";
 
 const base: Pull = {
   repo: "river/inbox", assigned: true, requested: true, updatedAt: "2026-10-12T12:00:00Z",
@@ -44,6 +44,17 @@ const firstInbox = [
 ];
 
 export const signInScenes = ["opening", "signin", "connection-error", "expired", "denied"];
+const setups: Record<string, ProviderChecks> = {
+  "reviewers": { codex: "ready", claude: "ready" },
+  "reviewers-missing": { codex: "missing", claude: "missing" },
+  "reviewers-login": { codex: "signedOut", claude: "signedOut" },
+  "reviewers-locked": { codex: "credentials", claude: "signedOut" },
+  "reviewers-update": { codex: "outdated", claude: "permission" },
+  "reviewers-network": { codex: "offline", claude: "timeout" },
+  "reviewers-limits": { codex: "limit", claude: "access" },
+  "reviewers-failed": { codex: "failed", claude: "invalid" },
+  "reviewers-claude": { codex: "missing", claude: "ready" },
+};
 export const reviewScenes = ["first-review", "reviewing", "review-error"];
 
 function initialPulls(scene: string): Pull[] {
@@ -62,7 +73,11 @@ const wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms
 export function desktop(scene: string, offerApproval: (approve: () => void) => void): DesktopAPI {
   const signedOut = scene === "welcome" || signInScenes.includes(scene);
   const firstScan = scene === "first-scan";
+  let checks = 0;
   const snapshot: Snapshot = {
+    reviewer: signedOut || setups[scene] || scene === "reviewers-checking" || scene === "reviewers-unavailable"
+      ? undefined : "codex",
+    reviewerIssue: scene === "review-error" ? "signedOut" : undefined,
     account: signedOut ? null : "river", scanning: firstScan || scene === "scanning",
     ranAt: signedOut || firstScan || scene === "scan-failed" ? null : new Date(Date.now() - 240000).toISOString(),
     prs: signedOut ? [] : initialPulls(scene),
@@ -99,6 +114,19 @@ export function desktop(scene: string, offerApproval: (approve: () => void) => v
   }
 
   return {
+    async checkReviewers() {
+      checks++;
+      await wait(scene === "reviewers-checking" && checks === 1 ? 4000 : 180);
+      if (checks === 1 && scene === "reviewers-unavailable") throw new Error("Bridge unavailable");
+      if (checks === 1 && setups[scene]) return setups[scene];
+      if (scene === "welcome") return { codex: "ready", claude: "signedOut" };
+      if ((scene === "review-error" || scene === "chat-expired") && checks === 2) return { codex: "signedOut", claude: "ready" };
+      return { codex: "ready", claude: "ready" };
+    },
+    async chooseReviewer(reviewer, automatic) { update({ reviewer, automatic: !!reviewer && automatic, reviewerIssue: undefined }); },
+    async installGuide() {
+      document.querySelector("#reviewers [role=status]")!.textContent = "Preview only · Select Check again to simulate installation.";
+    },
     snapshot: async () => snapshot,
     subscribe(fn) { publish = fn; return () => { publish = () => {}; }; },
     async connect() {
@@ -137,7 +165,7 @@ export function desktop(scene: string, offerApproval: (approve: () => void) => v
       session++;
       attempt++;
       history.length = 0;
-      update({ account: null, prs: [], scanning: false, ranAt: null, error: null, actions: {} });
+      update({ account: null, reviewer: undefined, prs: [], scanning: false, ranAt: null, error: null, actions: {} });
     },
     scan,
     async act({ repo, id, body }) {
@@ -146,6 +174,10 @@ export function desktop(scene: string, offerApproval: (approve: () => void) => v
     history: async () => history,
     onChat: () => () => {},
     async ask(key, text) {
+      if (scene === "chat-expired" && snapshot.reviewer === "codex" && checks < 2) {
+        update({ reviewerIssue: "signedOut" });
+        throw new Error("Codex sign-in expired. Check your reviewer and try again.");
+      }
       const pr = inbox.find(p => p.number === key.number);
       history.push({ role: "user", text }, { role: "assistant", text: pr?.summary?.wrong ?? "Review pending." });
       return history;

@@ -5,8 +5,9 @@ export default { title: "Overview" };
 const steps = [
   ["Welcome", "Sign in with GitHub", "key-experiences-onboarding--welcome"],
   ["Authorize", "Confirm the device code", "key-experiences-onboarding--device-code"],
+  ["Choose a reviewer", "Check Codex and Claude Code", "key-experiences-onboarding--reviewer-setup"],
   ["First scan", "Explore the inbox", "key-experiences-onboarding--first-inbox"],
-  ["Review", "Run a Codex review", "key-experiences-onboarding--first-review"],
+  ["Review", "Run a PR review", "key-experiences-onboarding--first-review"],
 ];
 const paths = [
   ["Follow your work", "Check authored PRs", "key-experiences-inbox--authored"],
@@ -38,7 +39,7 @@ export const Overview = {
     <header><img draggable="false" src="./brand/icon.png" alt=""><img draggable="false" class="wordmark" src="./brand/kosmos.svg" alt="Kosmos"></header>
     <h1>Overview</h1>
     <h2>App map</h2>
-    <p>Start at Welcome for the full flow, or open any step. GitHub and Codex use sample data.</p>
+    <p>Start at Welcome for the full flow, or open any step. GitHub and reviewer checks use sample data.</p>
     <nav aria-label="Review flow">${links(steps)}</nav>
     <h2>Where the review can lead</h2>
     <nav class="branches" aria-label="Other paths">${links(paths)}</nav>

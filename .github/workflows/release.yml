@@ -169,6 +169,9 @@ jobs:
       - name: Build app
         run: npm run build
 
+      - name: Test macOS reviewer folder isolation
+        run: node --test tests/reviewers.test.cjs
+
       - name: Package universal app with Developer ID and notarize
         env:
           MAC_CERT_P12: ${{ secrets.MAC_CERT_P12 }}
@@ -183,7 +186,7 @@ jobs:
               exit 1
             fi
           done
-          scripts/mac-signing-keychain.sh node_modules/.bin/electron-builder --mac --universal -c.forceCodeSigning=true \
+          scripts/mac-signing-keychain.sh node_modules/.bin/electron-builder --mac --universal -c.extraMetadata.kosmosChannel=release -c.forceCodeSigning=true \
             -c.mac.hardenedRuntime=true -c.mac.notarize=true -c.dmg.sign=true --publish never
           DMG="release/kosmos-$VERSION-universal.dmg"
           codesign --verify --strict "$DMG"
@@ -207,7 +210,7 @@ jobs:
           mount_dir=$(mktemp -d)
           hdiutil attach -readonly -nobrowse -mountpoint "$mount_dir" "release/kosmos-$VERSION-universal.dmg"
           trap 'hdiutil detach "$mount_dir"' EXIT
-          node scripts/test-packaged.mjs "$mount_dir/Kosmos.app/Contents/MacOS/Kosmos"
+          node scripts/test-packaged.mjs "$mount_dir/Kosmos.app/Contents/MacOS/Kosmos" --signed-release
 
       - uses: actions/download-artifact@v4
         with:

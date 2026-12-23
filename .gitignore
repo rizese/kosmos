@@ -10,6 +10,7 @@ state.json
 out/
 *.sqlite*
 *.ttf
+!src/renderer/fonts/02.10ita.ttf
 src/renderer/horse.local.glb
 /README.local.md
 /RUNBOOK.md

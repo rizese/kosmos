@@ -15,6 +15,7 @@
     background: #ffffffbf; box-shadow: 0 6px 20px #17549610;
   }
   nav a:hover, nav a:focus-visible { background: white; outline: 2px solid #0780ca; }
+  nav:first-of-type { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   nav:first-of-type a:not(:last-child)::after { content: "→"; position: absolute; top: 44%; right: -21px; }
   span { color: #0469ac; font: 600 13px/2 monospace; }
   small { color: #0b78e0; font-size: 14px; }
@@ -22,7 +23,7 @@
   .levels { grid-template-columns: 1fr; gap: 10px; }
   .levels a { grid-template-columns: 40px 160px 1fr; align-items: center; padding: 14px 20px; }
   @media (max-width: 790px) {
-    nav, .levels a { grid-template-columns: 1fr; gap: 8px; }
+    nav, nav:first-of-type, .levels a { grid-template-columns: 1fr; gap: 8px; }
     nav:first-of-type a::after { display: none; }
     nav a { padding: 12px 18px; }
   }
