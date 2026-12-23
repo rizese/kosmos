@@ -68,8 +68,8 @@ function showScan(queued) {
   const put = () => { scanLabel.textContent = scanLabel.dataset.text = word; };
   if (calm.matches || !scanLabel.animate) return put();
   scanLabel.getAnimations().forEach((running) => running.cancel());
-  scanLabel.animate([{ transform: "scale(1)", opacity: 1, filter: "blur(0)" }, { transform: "scale(.4) rotate(-8deg)", opacity: 0, filter: "blur(4px)" }], { duration: 170, easing: "ease-in", fill: "forwards" })
-    .finished.then(() => { put(); return scanLabel.animate([{ transform: "scale(1.5)", opacity: 0, filter: "blur(4px)" }, { transform: "scale(.92)", opacity: 1, filter: "blur(0)", offset: .6 }, { transform: "scale(1)", opacity: 1, filter: "blur(0)" }], { duration: 420, easing: "cubic-bezier(.2, .9, .3, 1.3)", fill: "forwards" }).finished; })
+  scanLabel.animate([{ transform: "scale(1)", opacity: 1 }, { transform: "scale(.4) rotate(-8deg)", opacity: 0 }], { duration: 170, easing: "ease-in", fill: "forwards" })
+    .finished.then(() => { put(); return scanLabel.animate([{ transform: "scale(1.5)", opacity: 0 }, { transform: "scale(.92)", opacity: 1, offset: .6 }, { transform: "scale(1)", opacity: 1 }], { duration: 420, easing: "cubic-bezier(.2, .9, .3, 1.3)", fill: "forwards" }).finished; })
     .catch(() => {});
 }
 scanButton.onclick = () => api.scan().catch((error) => say(error.message));
@@ -150,7 +150,12 @@ function commentBlock(pr, comment) {
     el("div", { class: "loc" }, comment.path + ":" + comment.line),
     text,
     el("div", { class: "row" },
-      !locked && el("button", { class: "gel send", type: "button", disabled: !db, onclick: (event) => bounce(event.currentTarget, () => queue(id, { type: "comment", pr: pr.number, repo: pr.repo, head: pr.head, path: comment.path, line: comment.line, body: text.value })) }, "Send comment to GitHub"),
+      !locked && el("button", { class: "gel send", type: "button", disabled: !db, onclick: async (event) => {
+        const button = event.currentTarget;
+        button.disabled = true;
+        await queue(id, { type: "comment", pr: pr.number, repo: pr.repo, head: pr.head, path: comment.path, line: comment.line, body: text.value });
+        button.disabled = false;
+      } }, "Send comment to GitHub"),
       actionStatus(action, "Sent")));
 }
 
@@ -207,18 +212,18 @@ function prCard(pr) {
         el("p", {}, "Sends this PR’s description and diff to Codex.")),
       pr.reviewing && el("p", {}, "The review is running. Results appear here when it finishes."),
       (summary.what || summary.how) && el("div", { class: "tiles" },
-        summary.what && el("div", { class: "tile" }, el("h3", {}, "What it is"), el("p", {}, summary.what)),
-        summary.how && el("div", { class: "tile" }, el("h3", {}, "How it works"), el("p", {}, summary.how))),
-      (summary.concepts || []).length > 0 && el("div", {}, el("h3", {}, "Pieces and core concepts"),
+        summary.what && el("div", { class: "tile" }, el("h3", { class: "ink" }, "What it is"), el("p", {}, summary.what)),
+        summary.how && el("div", { class: "tile" }, el("h3", { class: "ink" }, "How it works"), el("p", {}, summary.how))),
+      (summary.concepts || []).length > 0 && el("div", {}, el("h3", { class: "ink" }, "Pieces and core concepts"),
         el("div", { class: "chips" }, summary.concepts.map((concept) => el("div", { class: "chip" }, el("b", {}, concept.name), concept.what)))),
-      summary.wrong && el("div", { class: "balloon" + (/^no\b/i.test(summary.wrong) ? " good" : "") }, el("h3", {}, "Anything wrong?"), el("p", {}, summary.wrong)),
+      summary.wrong && el("div", { class: "balloon" + (/^no\b/i.test(summary.wrong) ? " good" : "") }, el("h3", { class: "ink" }, "Anything wrong?"), el("p", {}, summary.wrong)),
       (pr.findings || []).length > 0 && el("details", { class: "more", open: open.has("f" + pullId(pr)), ontoggle: remember("f" + pullId(pr)) },
         el("summary", {}, "Full review findings (" + pr.findings.length + ")"),
         el("div", { class: "stack" }, pr.findings.map((finding) => el("div", { class: "balloon" + (finding.severity === "important" ? " bad" : "") },
           el("div", { class: "row" }, badge(finding.severity === "important" ? "bad" : "plain", finding.severity || "finding"), el("span", { class: "loc" }, finding.file + ":" + finding.line)),
           el("div", {}, finding.summary),
           finding.failure_scenario && el("div", { class: "row" }, finding.failure_scenario))))),
-      (pr.comments || []).length > 0 && el("div", {}, el("h3", {}, "Drafted comments"), el("div", { class: "stack" }, pr.comments.map((comment) => commentBlock(pr, comment))))));
+      (pr.comments || []).length > 0 && el("div", {}, el("h3", { class: "ink" }, "Drafted comments"), el("div", { class: "stack" }, pr.comments.map((comment) => commentBlock(pr, comment))))));
 }
 
 // Re-rendering the list never jumps: cards that stay glide from where they were (FLIP), changed ones glow,
@@ -269,12 +274,13 @@ function render(still) {
   for (const pr of shown) (byState[pr.state] || byState.skipped).push(pr);
   const groups = states.filter(([key]) => byState[key].length).map(([key, label, , glyph]) =>
     el("section", { class: "group", id: "g-" + key, "data-key": "g-" + key },
-      el("h2", {}, el("span", { class: "orb", "data-tone": key, "aria-hidden": "true" }, glyph), el("span", { class: "ink", "data-text": label }, label)),
+      el("h2", {}, el("span", { class: "orb", "data-tone": key, "aria-hidden": "true" }, glyph), el("span", { class: "ink" }, label)),
       byState[key].sort((first, second) => second.updatedAt.localeCompare(first.updatedAt)).map(prCard)));
   morph(document.getElementById("list"), groups.length ? groups : [el("p", { class: "glass empty", "data-key": "empty-" + view }, !run && scanButton.disabled ? "Looking for pull requests…" : view === "mine" ? "You have no open pull requests." : "No open assignments or review requests.")], still);
 }
 
 
+document.getElementById("wordmark").src = new URL("../../assets/kosmos.svg", import.meta.url).href;
 document.getElementById("welcome-icon").src = new URL("../../assets/icon.png", import.meta.url).href;
 mountStage();
 let scope = "";

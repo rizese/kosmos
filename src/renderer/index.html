@@ -14,39 +14,44 @@
 <canvas id="world" aria-hidden="true"></canvas>
 <main id="welcome" hidden>
   <div class="glass welcome-card">
-    <img id="welcome-icon" alt="" width="80" height="80">
-    <h1 class="ink" data-text="Kosmos">Kosmos</h1>
+    <img draggable="false" id="welcome-icon" alt="" width="80" height="80">
+    <h1><img draggable="false" id="wordmark" alt="Kosmos"></h1>
     <button id="sign-in" class="gel send" type="button">Sign in with GitHub</button>
   </div>
 </main>
 <div class="desk" hidden>
   <aside class="dock" aria-label="Queue controls">
     <h1 class="sr">PR Review Queue</h1>
-    <div id="runAgo" class="label stamp">Last scan: loading</div>
     <div class="scanner"><button id="scan" class="orb orbBtn" type="button"><span id="scanLabel" class="ink" data-text="Scan">Scan</span></button></div>
-    <button id="github" class="gel" type="button">Sign in with GitHub</button>
+    <div class="scan-footer">
+      <span id="runAgo">Last scan: loading</span>
+      <button id="github" class="gel xs" type="button">Sign in with GitHub</button>
+    </div>
     <div id="notice" class="blank" role="status"></div>
   </aside>
   <div class="column">
     <nav class="switch" id="switch" role="tablist" aria-label="Which pull requests" data-side="assigned">
       <span class="drop" aria-hidden="true"><i style="--x:18%;--size:7px;--time:2.4s;--wait:0s"></i><i style="--x:44%;--size:5px;--time:1.9s;--wait:.7s"></i><i style="--x:63%;--size:9px;--time:2.9s;--wait:1.2s"></i><i style="--x:81%;--size:4px;--time:1.6s;--wait:.3s"></i><i style="--x:30%;--size:4px;--time:2.1s;--wait:1.6s"></i></span>
-      <button class="tab" type="button" role="tab" id="tab-assigned" data-list="assigned" aria-controls="list" aria-selected="true">Inbox <span class="count" id="count-assigned">0</span></button>
-      <button class="tab" type="button" role="tab" id="tab-mine" data-list="mine" aria-controls="list" aria-selected="false" tabindex="-1">Mine <span class="count" id="count-mine">0</span></button>
+      <button class="tab" type="button" role="tab" id="tab-assigned" data-list="assigned" aria-controls="list" aria-selected="true"><span class="ink">Inbox</span> <span class="count" id="count-assigned">0</span></button>
+      <button class="tab" type="button" role="tab" id="tab-mine" data-list="mine" aria-controls="list" aria-selected="false" tabindex="-1"><span class="ink">Mine</span> <span class="count" id="count-mine">0</span></button>
     </nav>
     <main id="list" role="tabpanel" aria-labelledby="tab-assigned"><p class="glass empty">Loading pull requests…</p></main>
   </div>
 </div>
-<dialog id="chat" aria-labelledby="chat-title">
-  <header><h2 id="chat-title">Ask about this review</h2><button id="close-chat" class="gel" type="button">Close</button></header>
+<dialog class="glass" id="chat" aria-labelledby="chat-title">
+  <header><h2 class="ink" id="chat-title">Ask about this review</h2><button id="close-chat" class="gel" type="button">Close</button></header>
   <p id="chat-context"></p>
   <div id="messages" role="log" aria-live="polite"></div>
   <form id="ask"><label for="question">Question</label><textarea id="question" required maxlength="8000"></textarea><button class="gel">Ask Codex</button></form>
   <p id="chat-status" role="status"></p>
 </dialog>
-<dialog id="signin" aria-labelledby="signin-title">
-  <header><h2 id="signin-title">Sign in with GitHub</h2><button id="close-signin" class="gel" type="button">Close</button></header>
-  <p id="signin-status" role="status"></p><output id="device-code"></output>
-  <button id="copy-device-code" class="gel" type="button" hidden>Copy code</button>
+<dialog class="glass" id="signin" aria-labelledby="signin-title">
+  <header><h2 class="ink" id="signin-title">Sign in with GitHub</h2><button id="close-signin" class="gel" type="button">Close</button></header>
+  <p id="signin-status" role="status"></p>
+  <div class="device-code-row">
+    <output id="device-code"></output>
+    <button id="copy-device-code" class="gel" type="button" hidden>Copy code</button>
+  </div>
   <p>Kosmos Desktop requests GitHub’s <code>repo</code> scope to include private PRs. This grants read and write access. Organization policies or SSO may limit which PRs appear.</p>
   <button id="signout" class="gel" type="button" hidden>Disconnect GitHub</button>
 </dialog>

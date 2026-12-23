@@ -1,0 +1,9 @@
+@font-face {
+  font-family: "02.10ital";
+  src: url("./02.10ita.ttf") format("truetype");
+  font-display: swap;
+}
+
+/* The wide italic glyphs span the scanner at a smaller size. */
+.orbBtn .ink[data-text="Scan"] { font-size: 17cqw; }
+.orbBtn .ink[data-text="Scanning"] { font-size: 9cqw; }

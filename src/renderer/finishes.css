@@ -1,0 +1,39 @@
+/* The app and Storybook share these finishes. A preview can override every label. */
+
+/* 04 Sea glass */
+:root,
+[data-finish="04"] .ink {
+  --fill: linear-gradient(#fff 8%, #a4fff7 34%, #19bca7 49%, #008688 51%, #75ffe6 82%, #eaffff);
+  --light: drop-shadow(0 -1px white) drop-shadow(0 2px #066974) drop-shadow(0 3px 3px #00536499);
+}
+
+/* 05 Electric ice */
+:where(.orbBtn .ink, .tab[aria-selected="true"] .ink),
+[data-finish="05"] .ink {
+  --fill: linear-gradient(white 35%, #b6ffff 75%, white);
+  --light: drop-shadow(0 0 2px #00ebff) drop-shadow(0 0 6px #008bff) drop-shadow(0 0 12px #34ffff);
+}
+
+/* 07 Aurora */
+:where(#g-drafted > h2 .ink, #g-attention > h2 .ink),
+[data-finish="07"] .ink {
+  --fill: linear-gradient(110deg, #befff6 10%, #fff 32%, #e2c1ff 55%, #ffb1d8 74%, #fff5bd);
+  --light: drop-shadow(0 2px 0 #6b53b5) drop-shadow(0 4px 5px #45188999);
+}
+
+/* 09 Citrus */
+:where(#g-ready > h2 .ink, #g-approved > h2 .ink),
+[data-finish="09"] .ink {
+  --fill: linear-gradient(#ffffef, #e1ff70 38%, #8ee200 54%, #54b513 72%, #eeff86);
+  --light: drop-shadow(0 1px 0 #467a00) drop-shadow(0 3px 3px #14580b99);
+}
+
+.ink {
+  font-family: var(--display);
+  font-weight: 400;
+  background: var(--fill);
+  background-clip: text;
+  color: transparent;
+  text-shadow: none;
+  filter: var(--light);
+}

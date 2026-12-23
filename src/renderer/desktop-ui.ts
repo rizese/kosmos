@@ -30,9 +30,9 @@ export function openReviewChat(pr: ReviewKey & { title: string }) {
   if (!chat.open) chat.showModal();
   void api.history(key).then((history) => {
     if (selected !== key) return;
-    history.forEach(addMessage);
     status.textContent = "";
     form.hidden = false;
+    history.forEach(addMessage);
     question.focus();
   }, (error: Error) => { if (selected === key) status.textContent = error.message; });
 }
