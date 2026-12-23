@@ -1,5 +1,7 @@
 name: CI
 on:
+  push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -21,3 +23,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - name: Launch packaged Kosmos
+        run: |
+          node_modules/.bin/electron-builder --linux --x64 --dir --publish never
+          xvfb-run -a node scripts/test-packaged.mjs release/linux-unpacked/kosmos

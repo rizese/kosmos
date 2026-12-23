@@ -120,6 +120,11 @@ jobs:
           test "$(dpkg-deb -f release/*.deb Version)" = "$VERSION"
           release/*.AppImage --appimage-extract >/dev/null
           test -x squashfs-root/AppRun
+          dpkg-deb -x release/*.deb deb-root
+      - name: Launch Kosmos from both extracted Linux packages
+        run: |
+          xvfb-run -a node scripts/test-packaged.mjs squashfs-root/kosmos
+          xvfb-run -a node scripts/test-packaged.mjs deb-root/opt/Kosmos/kosmos
       - uses: actions/upload-artifact@v4
         with:
           name: linux-installers
@@ -196,6 +201,13 @@ jobs:
           xcrun stapler validate "$APP"
           spctl --assess --type execute --verbose "$APP"
           hdiutil verify "$DMG"
+
+      - name: Launch the signed app from the mounted DMG
+        run: |
+          mount_dir=$(mktemp -d)
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount_dir" "release/kosmos-$VERSION-universal.dmg"
+          trap 'hdiutil detach "$mount_dir"' EXIT
+          node scripts/test-packaged.mjs "$mount_dir/Kosmos.app/Contents/MacOS/Kosmos"
 
       - uses: actions/download-artifact@v4
         with:
