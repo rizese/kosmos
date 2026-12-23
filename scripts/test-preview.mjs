@@ -33,8 +33,41 @@ try {
   await page.locator("#github").click();
   await page.locator("#signout").click();
   await page.locator("#sign-in").waitFor();
+  const openScene = scene => page.goto(new URL("?scene=" + scene, preview).href);
+  const button = name => page.getByRole("button", { name, exact: true });
+
+  await openScene("reviewers-unavailable");
+  await page.locator("#reviewers [role=status]").filter({ hasText: "Could not check" }).waitFor();
+  await button("Check again").click();
+  await button("Use Codex").waitFor();
+  await button("Continue with GitHub only").click();
+  await page.locator("#github").click();
+  await button("Set up reviews").click();
+  await button("Use Claude Code").click();
+  await button("Reviewer · Claude Code").waitFor();
+
+  await openScene("review-error");
+  await button("Check reviewer").click();
+  await page.locator("[data-provider=codex]").getByText("Sign in needed").waitFor();
+  await button("Use Claude Code").click();
+  await button("Review with Claude Code").click();
+  await button("Ask about this review").waitFor();
+
+  await openScene("chat-expired");
+  const question = "What should I test?";
+  await page.locator("#question").fill(question);
+  await button("Ask Codex").click();
+  await button("Fix reviewer").waitFor();
+  assert.equal(await page.locator("#question").inputValue(), question);
+  await button("Fix reviewer").click();
+  await button("Use Claude Code").click();
+  assert.equal(await page.locator("#question").inputValue(), question);
+  await button("Ask Claude Code").click();
+  await page.locator('#messages [data-role="assistant"]').waitFor();
+  assert.deepEqual(await page.locator('#messages [data-role="user"]').allTextContents(), [question]);
+
   assert.deepEqual(errors, []);
-  console.log("Preview passed onboarding, first review, chat, Mine and disconnect");
+  console.log("Preview passed onboarding, first review, chat, Mine, disconnect and reviewer recovery");
 } finally {
   await app?.close();
   rmSync(profile, { recursive: true, force: true });
