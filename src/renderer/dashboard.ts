@@ -1,6 +1,7 @@
 // @ts-nocheck
 // Existing DOM rendering, migrated apart from the Three.js scene.
 import { pullId, actionKey } from "../contracts";
+import { openReviewers, reviewerName } from "./reviewer-ui";
 import { mountStage } from "./stage";
 import { api, openReviewChat, initDesktop } from "./desktop-ui";
 
@@ -11,7 +12,7 @@ const GLYPH = Object.fromEntries([...STATES, ...MINE_STATES].map(([key, , , glyp
 const listOf = (pr) => (pr.list === "mine" ? "mine" : "assigned");
 let view = localStorage.getItem("prView") === "mine" ? "mine" : "assigned";
 const CI_TONE = { passing: "good", pending: "warn", failing: "bad" };
-let db = false, prs = [], actions = {}, run = null, pendingRender = false;
+let scanning = false, db = false, prs = [], actions = {}, run = null, pendingRender = false;
 const drafts = new Map(), open = new Set();
 
 function el(tag, attrs, ...kids) {
@@ -205,11 +206,12 @@ function prCard(pr) {
       meter(pr)),
     el("div", { class: "body" },
       pr.reviewError && el("p", {}, pr.reviewError),
+      pr.reviewError && el("button", { class: "gel", type: "button", onclick: openReviewers }, "Check reviewer"),
       pr.summary && el("button", { class: "gel", type: "button", onclick: () => openReviewChat(pr) }, "Ask about this review"),
       !pr.summary && !pr.skip && !pr.reviewing && el("div", {},
         el("button", { class: "gel", type: "button", onclick: () =>
-          api.review({ repo: pr.repo, number: pr.number, head: pr.head }).catch(error => say(error.message)) }, "Review with Codex"),
-        el("p", {}, "Sends this PR’s description and diff to Codex.")),
+          !reviewerName() ? openReviewers() : api.review({ repo: pr.repo, number: pr.number, head: pr.head }).catch(error => say(error.message)) }, reviewerName() ? "Review with " + reviewerName() : "Set up reviews"),
+        !!reviewerName() && el("p", {}, "Sends this PR’s description and diff to " + reviewerName() + ".")),
       pr.reviewing && el("p", {}, "The review is running. Results appear here when it finishes."),
       (summary.what || summary.how) && el("div", { class: "tiles" },
         summary.what && el("div", { class: "tile" }, el("h3", { class: "ink" }, "What it is"), el("p", {}, summary.what)),
@@ -276,7 +278,7 @@ function render(still) {
     el("section", { class: "group", id: "g-" + key, "data-key": "g-" + key },
       el("h2", {}, el("span", { class: "orb", "data-tone": key, "aria-hidden": "true" }, glyph), el("span", { class: "ink" }, label)),
       byState[key].sort((first, second) => second.updatedAt.localeCompare(first.updatedAt)).map(prCard)));
-  morph(document.getElementById("list"), groups.length ? groups : [el("p", { class: "glass empty", "data-key": "empty-" + view }, !run && scanButton.disabled ? "Looking for pull requests…" : view === "mine" ? "You have no open pull requests." : "No open assignments or review requests.")], still);
+  morph(document.getElementById("list"), groups.length ? groups : [el("p", { class: "glass empty", "data-key": "empty-" + view }, scanning ? "Scan in progress" : view === "mine" ? "You have no open pull requests." : "No open assignments or review requests.")], still);
 }
 
 
@@ -297,7 +299,8 @@ initDesktop((snapshot) => {
   prs = snapshot.prs;
   actions = snapshot.actions;
   run = snapshot.ranAt ? { ranAt: snapshot.ranAt } : null;
-  showScan(snapshot.scanning);
+  scanning = snapshot.scanning;
+  showScan(scanning);
   say(snapshot.error || "");
   render();
 });

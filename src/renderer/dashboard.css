@@ -1,11 +1,15 @@
+@import "@fontsource/istok-web/400.css";
+@import "@fontsource/istok-web/700.css";
+@import "@fontsource/source-code-pro/400.css";
+@import "@fontsource/source-code-pro/700.css";
 @import "./finishes.css";
 
 /* layout: a full-screen 3D world. Left dock (22%) of gadgets, right a column of pearl PR windows; each scrolls vertically inside the full viewport height, nothing scrolls sideways. Palette is sky, aqua, cyan, mint, leaf, pearl, silver and a light peach, and nothing else. One visual world, one theme. */
 :root {
   --peach: #ffd9c2; --sky: #0b78e0; --aqua: #19b5e8; --cyan: #5fe6ff; --mint: #7dffc0; --leaf: #58c322; --teal: #0f9a7a; --pearl: #bfe9ff; --silver: #9fb6c9;
-  --ui: "Segoe UI", "Frutiger", "Frutiger Linotype", "Myriad Pro", "Istok Web", "Lucida Grande", sans-serif;
-  --display: "02.10ital", "Segoe UI", sans-serif;
-  --mono: "Consolas", "Lucida Console", ui-monospace, monospace;
+  --ui: "Istok Web", sans-serif;
+  --display: "02.10ital", var(--ui);
+  --mono: "Source Code Pro", monospace;
   color-scheme: light;
 }
 * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .6) transparent; }
@@ -314,7 +318,7 @@ dialog .gel { justify-self: start; }
 #messages p[data-role="user"] { background: #bfe9ffcc; }
 #question { resize: vertical; min-height: 64px; }
 .device-code-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-#device-code { font: bold 24px/1 monospace; white-space: nowrap; user-select: all; }
+#device-code { font: bold 24px/1 var(--mono); white-space: nowrap; user-select: all; }
 #signout { margin-top: 8px; }
 dialog [hidden] { display: none; }
 
@@ -327,3 +331,22 @@ dialog [hidden] { display: none; }
 }
 
 #github { max-width: 42vw; overflow: hidden; text-overflow: ellipsis; }
+
+.reviewer-list { display: grid; gap: 10px; }
+.reviewer-list section {
+  display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px;
+  background: #ffffffad; border: 1px solid white; border-radius: 18px; padding: 14px;
+}
+.reviewer-list span { display: block; color: var(--sky); font-size: 13px; }
+.reviewer-list p { grid-column: 1 / -1; margin: 0; overflow-wrap: anywhere; }
+.reviewer-note, #reviewers [role=status] { font-size: 13px; }
+#chat-reviewer { align-self: flex-start; }
+@media (max-width: 480px) {
+  .reviewer-list section { grid-template-columns: 1fr; }
+  #reviewers .gel { white-space: normal; }
+}
+
+code, pre, kbd { font-family: var(--mono); }
+
+.auto-choice { display: flex; align-items: center; gap: 8px; font-weight: 700; cursor: pointer; }
+.auto-choice input { width: 18px; height: 18px; accent-color: var(--sky); }

@@ -1,0 +1,43 @@
+.text-scale {
+  max-width: 1200px; margin: auto; padding: clamp(16px, 3vw, 42px);
+  .type-page { padding: 0; }
+  .scale-tools, label, small { display: flex; align-items: center; gap: 12px; }
+  .scale-tools { justify-content: space-between; flex-wrap: wrap; margin: 24px 0 12px; }
+  strong { font: 650 19px system-ui; }
+  input { accent-color: var(--sky); width: min(30vw, 200px); }
+  code, label output { font: 600 13px var(--mono); color: var(--sky); }
+  small { font: 600 13px system-ui; }
+  .comparisons, .details section {
+    background: #ffffffbf; border: 1px solid white; border-radius: 18px;
+    box-shadow: 0 4px 16px #0084b31a;
+  }
+  .comparisons section {
+    display: grid; grid-template-columns: 150px repeat(2, minmax(0, 1fr));
+    align-items: center; padding: 12px 18px; gap: 12px;
+  }
+  .comparisons section + section { border-top: 1px solid #bfe9ff; }
+  .current, .larger { display: grid; grid-template-rows: auto 1fr; align-self: stretch; gap: 6px; min-width: 0; }
+  .comparisons section:has(.ink) :is(.current,.larger) > div {
+    background: linear-gradient(140deg,#91e0ff,#a5f6ec); border-radius: 12px;
+    padding: 12px; min-height: 60px; display: grid; align-items: center;
+  }
+  .comparisons :is(h2,h3,.tab) { margin: 0; padding: 0; justify-content: start; align-self: center; }
+  .comparisons h2 { display: block; }
+  .details { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,240px),1fr)); gap: 12px; }
+  .details section { padding: 16px; }
+  small { justify-content: space-between; }
+  .details section > div { margin-top: 12px; }
+  .details .scan-sample { display: block; width: 128px; aspect-ratio: auto; container-type: inline-size; padding: 6px 0; background: var(--aqua); border-radius: 10px; }
+  .scan-sample span { margin-inline: auto; }
+  .welcome-card { padding: 0; text-align: left; }
+  textarea { min-height: 0; resize: none; }
+  #runAgo { display: inline-block; background: var(--aqua); padding: 6px 10px; border-radius: 10px; }
+  @media (max-width: 960px) {
+    .comparisons section { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    b { grid-column: 1 / -1; }
+  }
+  @media (max-width: 760px) {
+    .comparisons section { grid-template-columns: minmax(0,1fr); }
+    .comparisons .ink { overflow-wrap: anywhere; }
+  }
+}

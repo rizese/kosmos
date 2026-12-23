@@ -1,0 +1,34 @@
+/* Keep the renderer mounted so the scanner and action handlers stay live. */
+body[data-scene="world"] .desk { visibility: hidden; }
+body:is([data-scene="scanner"], [data-scene="scanning"]) {
+  background: linear-gradient(165deg, #c7f1ff, #76d5f4 55%, #bdfff1);
+}
+body:is([data-scene="scanner"], [data-scene="scanning"]) .column { display: none; }
+body:is([data-scene="scanner"], [data-scene="scanning"]) .desk {
+  display: grid; height: 100dvh; padding: 0; place-items: center; grid-template-columns: 1fr;
+}
+body:is([data-scene="scanner"], [data-scene="scanning"]) .dock {
+  width: min(94vmin, 320px); height: auto; padding: 0; flex-direction: column; flex-wrap: nowrap;
+}
+body:is([data-scene="scanner"], [data-scene="scanning"]) .scanner { flex: none; }
+body:is([data-scene="scanner"], [data-scene="scanning"]) .dock > :not(.scanner) { display: none; }
+
+body:is([data-scene="comment"], [data-scene="findings"], [data-scene="meter"], [data-scene="badges"], [data-scene="tabs"]) {
+  .desk { display: grid; place-items: center; grid-template-columns: 1fr; padding: 3vw; }
+  .dock, .group > h2 { display: none; }
+  .column { height: auto; width: min(720px, 100%); }
+  .switch { margin: auto; }
+  &:not([data-scene="tabs"]) .switch, &[data-scene="tabs"] #list { display: none; }
+  &:is([data-scene="comment"], [data-scene="findings"]) {
+    .group:not(:first-child), .win > summary { display: none; }
+    .body { padding: 20px; }
+  }
+  &[data-scene="comment"] .body > :not(:last-child),
+  &[data-scene="findings"] .body > :not(.more) { display: none; }
+  &:is([data-scene="meter"], [data-scene="badges"]) .win > summary {
+    display: block; pointer-events: none;
+  }
+  &[data-scene="meter"] .win > summary > :not(.meter),
+  &[data-scene="badges"] .win > summary > :not(.metaRow) { display: none; }
+}
+#signin .demo-approval { display: block; margin-top: 18px; }

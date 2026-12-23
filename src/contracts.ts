@@ -61,6 +61,9 @@ export interface ActionStatus {
   url?: string;
 }
 export interface Snapshot {
+  reviewer?: Provider | null;
+  automatic?: boolean;
+  reviewerIssue?: ProviderIssue;
   account: string | null;
   prs: Pull[];
   actions: Record<string, ActionStatus>;
@@ -73,6 +76,9 @@ export interface ReviewKey { repo: string; number: number; head: string }
 export interface ChatUpdate { streamId: string; delta: string }
 
 export interface DesktopAPI {
+  checkReviewers(): Promise<ProviderChecks>;
+  chooseReviewer(provider: Provider | null, automatic: boolean): Promise<void>;
+  installGuide(provider: Provider): Promise<void>;
   snapshot(): Promise<Snapshot>;
   subscribe(fn: (snapshot: Snapshot) => void): () => void;
   scan(): Promise<void>;
@@ -83,4 +89,28 @@ export interface DesktopAPI {
   history(key: ReviewKey): Promise<Message[]>;
   ask(key: ReviewKey, text: string, streamId: string): Promise<Message[]>;
   onChat(fn: (event: ChatUpdate) => void): () => void;
+}
+
+export const reviewerNames = { codex: "Codex", claude: "Claude Code" } as const;
+export type Provider = keyof typeof reviewerNames;
+export type ProviderIssue = "missing" | "credentials" | "signedOut" | "permission" | "outdated" | "offline" | "timeout" | "limit" | "access" | "invalid" | "failed";
+export type ProviderStatus = "ready" | ProviderIssue;
+export type ProviderChecks = Record<Provider, ProviderStatus>;
+
+export function recovery(provider: Provider, issue: ProviderIssue) {
+  const name = reviewerNames[provider];
+  const login = provider === "codex" ? "codex login" : "claude auth login";
+  return {
+    missing: `Install ${name} or check KOSMOS_${provider.toUpperCase()}_PATH, then check again.`,
+    credentials: "Unlock your system credential store and allow access for the CLI, then check again.",
+    signedOut: `Run ${login} in Terminal, finish signing in, then check again.`,
+    permission: `Kosmos cannot run ${name}. Check executable permissions or reinstall the CLI.`,
+    outdated: `Update ${name} to the latest CLI version, then check again.`,
+    offline: "Check your connection and the service status, then retry.",
+    timeout: "The request timed out. Check your connection and retry.",
+    limit: "Check your usage and billing limits. Retry later or choose another reviewer.",
+    access: "Check your account or workspace permissions, or choose another reviewer.",
+    invalid: "The reviewer returned an incomplete response. Retry or update the CLI.",
+    failed: "The reviewer stopped unexpectedly. Restart or update the CLI, then retry."
+  }[issue];
 }
