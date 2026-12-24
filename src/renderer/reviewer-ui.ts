@@ -11,7 +11,6 @@ const list = dialog.querySelector<HTMLElement>(".reviewer-list")!;
 const status = dialog.querySelector<HTMLElement>('[role="status"]')!;
 const refresh = dialog.querySelector<HTMLButtonElement>("#check-reviewers")!;
 const skip = dialog.querySelector<HTMLButtonElement>("#skip-reviewer")!;
-const automatic = dialog.querySelector<HTMLInputElement>("#auto-review")!;
 let current: Snapshot | undefined;
 let request = 0;
 let saving = false;
@@ -21,10 +20,7 @@ export function reviewerName() {
 }
 
 export function openReviewers() {
-  if (!dialog.open) {
-    automatic.checked = current?.automatic === true;
-    dialog.showModal();
-  }
+  if (!dialog.open) dialog.showModal();
   void check();
 }
 
@@ -36,17 +32,18 @@ async function choose(provider: Provider | null) {
   if (saving) return;
   saving = true;
   ++request;
-  automatic.disabled = refresh.disabled = skip.disabled = true;
+  refresh.disabled = skip.disabled = true;
   list.inert = true;
-  status.textContent = provider ? "Confirming sign-in…" : "Saving…";
+  status.textContent = provider ? "Confirming " + reviewerNames[provider] + " sign-in…" : "Saving…";
   try {
-    await window.kosmos.chooseReviewer(provider, automatic.checked);
+    await window.kosmos.chooseReviewer(provider);
+    document.querySelector<HTMLDialogElement>("#signin")!.close();
     dialog.close();
   } catch (error) {
     status.textContent = errorText(error);
   } finally {
     saving = false;
-    automatic.disabled = list.inert = refresh.disabled = skip.disabled = false;
+    list.inert = refresh.disabled = skip.disabled = false;
   }
 }
 
@@ -61,7 +58,7 @@ function card(api: DesktopAPI, provider: Provider, state: ProviderStatus) {
   const action = node.querySelector("button")!;
   if (state === "ready") {
     action.classList.add("send");
-    action.textContent = selected ? "Keep " + name : "Use " + name;
+    action.textContent = selected && current?.automatic ? "Keep " + name : "Review Inbox with " + name;
     action.onclick = () => void choose(provider);
   } else {
     const help = document.createElement("p");
@@ -107,6 +104,42 @@ async function check() {
   }
 }
 
+function showProgress(snapshot: Snapshot) {
+  const panel = document.querySelector<HTMLElement>("#review-progress")!;
+  const repair = panel.querySelector<HTMLButtonElement>("#repair-reviewer")!;
+  const name = reviewerName();
+  const inbox = snapshot.prs.filter(pr => pr.list === "assigned");
+  const active = snapshot.prs.find(pr => pr.reviewing);
+  const pending = inbox.filter(pr => pr.state === "new" && !pr.skip && !pr.summary && !pr.reviewError);
+  const done = inbox.filter(pr => pr.summary).length;
+  const approved = inbox.filter(pr => pr.state === "approved").length;
+  const drafts = inbox.filter(pr => pr.skip === "draft").length;
+  const mine = snapshot.prs.length - inbox.length;
+  repair.hidden = !snapshot.reviewerIssue;
+  repair.onclick = openReviewers;
+  let text = "";
+  if (snapshot.reviewerIssue && name) text = name + " needs attention. Reviews paused.";
+  else if (name && active) text = name + " is reviewing " + active.repo + "#" + active.number + "…" +
+    (snapshot.automatic && pending.length ? " " + pending.length + " queued." : "");
+  else if (snapshot.error) text = "GitHub scan incomplete. Check access and scan again.";
+  else if (snapshot.scanning) text = name ? name + " selected. Checking GitHub for PRs…" : "";
+  else if (snapshot.ranAt && !inbox.length) {
+    text = (name ? name + " selected. " : "") + (mine ? "GitHub returned no Inbox PRs." : "No open PRs found for @" + snapshot.account + ".");
+    if (mine) text += " Your " + (mine === 1 ? "PR is" : mine + " PRs are") + " in Mine." +
+      (name ? " Reviews there start on request." : "");
+  } else if (name && pending.length) {
+    text = snapshot.automatic ? name + " · Starting " + pending.length + (pending.length === 1 ? " review…" : " reviews…")
+      : name + " · Open a PR to start a review.";
+  } else if (name && inbox.some(pr => pr.reviewError)) text = name + " · Open the failed review to retry.";
+  else if (name && inbox.length) {
+    const reasons = [approved && approved + " already approved", drafts && drafts + (drafts === 1 ? " draft" : " drafts")].filter(Boolean);
+    text = name + " · " + (done ? done + (done === 1 ? " review available." : " reviews available.")
+      : "No Inbox PRs need review." + (reasons.length ? " " + reasons.join(", ") + "." : " See each PR for details."));
+  }
+  panel.querySelector("span")!.textContent = text;
+  panel.hidden = !text;
+}
+
 export function setupReviewers() {
   const account = document.querySelector<HTMLButtonElement>("#manage-reviewer")!;
   const chat = document.querySelector<HTMLButtonElement>("#chat-reviewer")!;
@@ -124,10 +157,11 @@ export function setupReviewers() {
   return (snapshot: Snapshot) => {
     const changed = current?.account !== snapshot.account;
     current = { ...snapshot };
+    showProgress(snapshot);
     dialog.querySelector<HTMLElement>("#reviewer-scan")!.hidden = !snapshot.scanning;
     const name = reviewerName();
     account.hidden = !snapshot.account;
-    account.textContent = name ? (snapshot.automatic ? "Auto-review · " : "Reviewer · ") + name : "Set up reviews";
+    account.textContent = name ? "Reviewer · " + name : "Set up reviews";
     submit.textContent = name ? "Ask " + name : "Choose reviewer";
     chat.textContent = snapshot.reviewerIssue ? "Fix reviewer" : "Change reviewer";
     skip.textContent = name ? "Turn off reviews" : "Continue with GitHub only";

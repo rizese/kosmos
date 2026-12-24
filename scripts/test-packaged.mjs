@@ -25,6 +25,7 @@ let instance;
 try {
   instance = await electron.launch({
     executablePath,
+    env: { ...process.env, KOSMOS_GH_PATH: join(profile, "fixture-gh") },
     args: ["--user-data-dir=" + profile],
     timeout: 30000
   });

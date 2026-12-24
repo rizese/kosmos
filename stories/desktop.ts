@@ -1,5 +1,5 @@
 import { actionKey } from "../src/contracts";
-import type { DesktopAPI, ProviderChecks, Finding, Message, Pull, Snapshot } from "../src/contracts";
+import type { DesktopAPI, ProviderChecks, Finding, Message, Pull, ReviewKey, Snapshot } from "../src/contracts";
 
 const base: Pull = {
   repo: "river/inbox", assigned: true, requested: true, updatedAt: "2026-10-12T12:00:00Z",
@@ -59,6 +59,13 @@ export const reviewScenes = ["first-review", "reviewing", "review-error"];
 
 function initialPulls(scene: string): Pull[] {
   if (["empty", "first-scan", "scan-failed"].includes(scene)) return [];
+  if (scene === "nothing-eligible") return inbox.map(pr => {
+    if (pr.list === "mine") return pr;
+    const approved = pr.number % 2 === 0;
+    return { ...pr, summary: undefined, findings: undefined, comments: undefined, reviewing: false,
+      state: approved ? "approved" : "skipped", skip: approved ? "approved by me" : "draft" };
+  });
+  if (scene === "only-mine") return inbox.filter(pr => pr.list === "mine");
   if (scene === "first-inbox") return firstInbox;
   if (scene === "first-review") return [unreviewed];
   if (scene === "reviewing") return [{ ...unreviewed, reviewing: true, state: "processing" }];
@@ -71,12 +78,13 @@ function initialPulls(scene: string): Pull[] {
 const wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
 
 export function desktop(scene: string, offerApproval: (approve: () => void) => void): DesktopAPI {
-  const signedOut = scene === "welcome" || signInScenes.includes(scene);
+  const signedOut = scene === "welcome" || scene === "github-cli" || signInScenes.includes(scene);
   const firstScan = scene === "first-scan";
   let checks = 0;
   const snapshot: Snapshot = {
-    reviewer: signedOut || setups[scene] || scene === "reviewers-checking" || scene === "reviewers-unavailable"
-      ? undefined : "codex",
+    reviewer: signedOut || scene === "nothing-eligible" || setups[scene] || scene === "reviewers-checking" || scene === "reviewers-unavailable"
+      ? undefined : scene === "only-mine" ? "claude" : "codex",
+    automatic: scene === "only-mine",
     reviewerIssue: scene === "review-error" ? "signedOut" : undefined,
     account: signedOut ? null : "river", scanning: firstScan || scene === "scanning",
     ranAt: signedOut || firstScan || scene === "scan-failed" ? null : new Date(Date.now() - 240000).toISOString(),
@@ -103,6 +111,27 @@ export function desktop(scene: string, offerApproval: (approve: () => void) => v
   const update = (patch: Partial<Snapshot>) => publish(Object.assign(snapshot, patch));
   let attempt = 0;
   let session = 0;
+  async function review(key: ReviewKey) {
+    const current = session;
+    const patch = (change: Partial<Pull>) => update({ prs: snapshot.prs.map(pr =>
+      pr.repo === key.repo && pr.number === key.number && pr.head === key.head ? { ...pr, ...change } : pr) });
+    patch({ state: "processing", reviewing: true, reviewError: undefined });
+    await wait(1300);
+    if (current !== session) return;
+    const result = key.number === draft.number ? draft : ready;
+    patch({ state: result.state, reviewing: false, summary: result.summary, comments: result.comments,
+      findings: result.findings, testAdditions: result.testAdditions, testDeletions: result.testDeletions });
+  }
+
+  async function reviewInbox() {
+    while (snapshot.automatic && snapshot.reviewer && !snapshot.prs.some(pr => pr.reviewing) && !snapshot.scanning && !snapshot.error && !snapshot.reviewerIssue) {
+      const next = snapshot.prs.find(pr => pr.list === "assigned" && pr.state === "new" &&
+        !pr.reviewing && !pr.reviewError && !pr.summary && !pr.skip);
+      if (!next) return;
+      await review(next);
+    }
+  }
+
   async function scan() {
     if (!snapshot.account || snapshot.scanning) return;
     const current = session;
@@ -111,6 +140,7 @@ export function desktop(scene: string, offerApproval: (approve: () => void) => v
     if (current !== session) return;
     const prs = snapshot.ranAt ? snapshot.prs : firstInbox;
     update({ scanning: false, ranAt: new Date().toISOString(), prs });
+    void reviewInbox();
   }
 
   return {
@@ -123,12 +153,22 @@ export function desktop(scene: string, offerApproval: (approve: () => void) => v
       if ((scene === "review-error" || scene === "chat-expired") && checks === 2) return { codex: "signedOut", claude: "ready" };
       return { codex: "ready", claude: "ready" };
     },
-    async chooseReviewer(reviewer, automatic) { update({ reviewer, automatic: !!reviewer && automatic, reviewerIssue: undefined }); },
+    async chooseReviewer(reviewer) {
+      update({ reviewer, automatic: !!reviewer, reviewerIssue: undefined });
+      void reviewInbox();
+    },
     async installGuide() {
       document.querySelector("#reviewers [role=status]")!.textContent = "Preview only · Select Check again to simulate installation.";
     },
     snapshot: async () => snapshot,
     subscribe(fn) { publish = fn; return () => { publish = () => {}; }; },
+    async hasGitHubCli() { return ["github-cli", "only-mine"].includes(scene); },
+    async connectCli() {
+      snapshot.account = "river";
+      snapshot.viaCli = true;
+      snapshot.ranAt = null;
+      void scan();
+    },
     async connect() {
       const request = ++attempt;
       if (request === 1 && scene === "connection-error") {
@@ -150,22 +190,12 @@ export function desktop(scene: string, offerApproval: (approve: () => void) => v
       }
       return { code: "DEMO-1234" };
     },
-    async review(key) {
-      const current = session;
-      const patch = (change: Partial<Pull>) => update({ prs: snapshot.prs.map(pr =>
-        pr.repo === key.repo && pr.number === key.number && pr.head === key.head ? { ...pr, ...change } : pr) });
-      patch({ state: "processing", reviewing: true, reviewError: undefined });
-      await wait(1300);
-      if (current !== session) return;
-      const result = key.number === draft.number ? draft : ready;
-      patch({ state: result.state, reviewing: false, summary: result.summary, comments: result.comments,
-        findings: result.findings, testAdditions: result.testAdditions, testDeletions: result.testDeletions });
-    },
+    review,
     async disconnect() {
       session++;
       attempt++;
       history.length = 0;
-      update({ account: null, reviewer: undefined, prs: [], scanning: false, ranAt: null, error: null, actions: {} });
+      update({ account: null, viaCli: false, reviewer: undefined, automatic: false, prs: [], scanning: false, ranAt: null, error: null, actions: {} });
     },
     scan,
     async act({ repo, id, body }) {

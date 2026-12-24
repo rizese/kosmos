@@ -18,6 +18,7 @@ body:is([data-scene="comment"], [data-scene="findings"], [data-scene="meter"], [
   .dock, .group > h2 { display: none; }
   .column { height: auto; width: min(720px, 100%); }
   .switch { margin: auto; }
+  #review-progress { display: none; }
   &:not([data-scene="tabs"]) .switch, &[data-scene="tabs"] #list { display: none; }
   &:is([data-scene="comment"], [data-scene="findings"]) {
     .group:not(:first-child), .win > summary { display: none; }

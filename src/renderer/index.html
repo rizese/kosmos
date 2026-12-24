@@ -35,6 +35,11 @@
       <button class="tab" type="button" role="tab" id="tab-assigned" data-list="assigned" aria-controls="list" aria-selected="true"><span class="ink">Inbox</span> <span class="count" id="count-assigned">0</span></button>
       <button class="tab" type="button" role="tab" id="tab-mine" data-list="mine" aria-controls="list" aria-selected="false" tabindex="-1"><span class="ink">Mine</span> <span class="count" id="count-mine">0</span></button>
     </nav>
+    <div id="review-progress" class="glass" hidden>
+      <span role="status"></span>
+      <button class="gel xs" hidden type="button" id="repair-reviewer">Fix reviewer</button>
+      <button class="gel xs" hidden type="button" id="missing-pr">Missing PRs?</button>
+    </div>
     <main id="list" role="tabpanel" aria-labelledby="tab-assigned"><p class="glass empty">Loading pull requests…</p></main>
   </div>
 </div>
@@ -53,18 +58,20 @@
     <output id="device-code"></output>
     <button id="copy-device-code" class="gel" type="button" hidden>Copy code</button>
   </div>
-  <p>Kosmos Desktop requests GitHub’s <code>repo</code> scope to include private PRs. This grants read and write access. Organization policies or SSO may limit which PRs appear.</p>
+  <p id="oauth-note">Kosmos Desktop requests GitHub’s <code>repo</code> scope to include private PRs. This grants read and write access. Organization policies or SSO may limit which PRs appear.</p>
+  <p id="cli-note" hidden></p>
+  <button id="use-cli" class="gel send" type="button" hidden>Use GitHub CLI</button>
+  <button id="use-browser" class="gel" type="button" hidden>Sign in with browser</button>
   <button id="manage-reviewer" class="gel" type="button" hidden>Set up reviews</button>
   <button id="signout" class="gel" type="button" hidden>Disconnect GitHub</button>
 </dialog>
 <dialog class="glass" id="reviewers" aria-labelledby="reviewer-title">
   <header><h2 class="ink" id="reviewer-title">Choose a reviewer</h2><button id="close-reviewers" class="gel" type="button">Close</button></header>
   <p id="reviewer-scan" hidden>Scan in progress</p>
-  <label class="auto-choice"><input type="checkbox" id="auto-review"> Automatically review eligible Inbox PRs</label>
-  <p class="reviewer-note">Send current and future assignments and review requests across all repositories, including private ones. Uses provider quota. Leave unchecked for manual reviews.</p>
+  <p>Choosing a reviewer starts reviews for current and future Inbox PRs, including private ones. This uses your provider’s quota.</p>
   <div class="reviewer-list"></div>
   <p role="status"></p>
-  <p class="reviewer-note">Your reviewer receives the PR description and diff. Chat also shares the review and recent messages, even when you switch providers. You decide what to post or approve.</p>
+  <p class="reviewer-note">The reviewer receives PR descriptions and diffs. Chat includes the review and recent messages, even after a switch. Only you can post or approve.</p>
   <div class="row"><button class="gel" id="check-reviewers" type="button">Check again</button>
     <button class="gel" id="skip-reviewer" type="button">Continue with GitHub only</button></div>
 </dialog>

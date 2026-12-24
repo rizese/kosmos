@@ -52,26 +52,65 @@ export function initDesktop(onSnapshot: (snapshot: Snapshot) => void) {
   const welcome = get("welcome");
   const desk = document.querySelector<HTMLElement>(".desk")!;
   const welcomeButton = get<HTMLButtonElement>("sign-in");
-  welcomeButton.onclick = github.onclick = async () => {
+  const useCli = get<HTMLButtonElement>("use-cli");
+  const browser = get<HTMLButtonElement>("use-browser");
+  const cliNote = get("cli-note");
+  const missing = get<HTMLButtonElement>("missing-pr");
+  let hasCli = false;
+  let latest: Snapshot | undefined;
+  function showConnection(snapshot: Snapshot) {
+    const cli = !!snapshot.viaCli;
+    welcomeButton.textContent = hasCli ? "Continue with GitHub CLI" : "Sign in with GitHub";
+    useCli.hidden = !account || !hasCli || cli;
+    missing.hidden = useCli.hidden || snapshot.scanning || snapshot.prs.some(pr => pr.list === "assigned");
+    get("oauth-note").hidden = cli;
+    cliNote.hidden = useCli.hidden;
+    cliNote.textContent = "Missing organization PRs? Use the same account’s GitHub CLI access." +
+      (snapshot.automatic && snapshot.reviewer ? " " + reviewerName() + " will review newly visible Inbox PRs, including private ones." : "");
+    browser.hidden = true;
+  }
+  void api.hasGitHubCli().then(found => {
+    hasCli = found;
+    if (latest && !connecting) showConnection(latest);
+  }).catch(() => {});
+  missing.onclick = () => signin.showModal();
+  async function signIn(cli: boolean) {
+    if (connecting) return;
     if (!signin.open) signin.showModal();
-    if (account || connecting) return;
+    if (account && !cli) return;
     const request = ++codeRequest;
     connecting = true;
-    setupStatus.textContent = "Opening GitHub sign-in…";
+    browser.hidden = true;
+    useCli.disabled = true;
+    setupStatus.textContent = cli ? "Verifying your GitHub CLI account…" : "Opening GitHub sign-in…";
+    get("oauth-note").hidden = cli;
     code.textContent = "";
     copyCode.hidden = true;
     try {
+      if (cli) {
+        await api.connectCli();
+        signin.close();
+        return;
+      }
       const result = await api.connect();
       if (request !== codeRequest) return;
       code.textContent = result.code;
       copyCode.hidden = false;
       setupStatus.textContent = "Enter this device code in the GitHub window.";
     } catch (error) {
-      if (request === codeRequest) setupStatus.textContent = (error as Error).message.replace(/^Error invoking remote method 'github:connect': Error: /, "");
+      if (request === codeRequest) {
+        setupStatus.textContent = (error as Error).message.replace(/^Error invoking remote method 'github:(connect|cli)': Error: /, "");
+        browser.hidden = !cli || !!account;
+      }
     } finally {
+      useCli.disabled = false;
       if (request === codeRequest) connecting = false;
     }
   };
+  welcomeButton.onclick = () => void signIn(hasCli);
+  github.onclick = () => signin.showModal();
+  useCli.onclick = () => void signIn(true);
+  browser.onclick = () => void signIn(false);
   copyCode.onclick = async () => {
     try {
       await navigator.clipboard.writeText(code.textContent || "");
@@ -139,11 +178,13 @@ export function initDesktop(onSnapshot: (snapshot: Snapshot) => void) {
     github.textContent = account ? "@" + account : "GitHub";
     signout.hidden = !snapshot.account;
     if (snapshot.account) {
-      setupStatus.textContent = snapshot.error || `Connected as ${snapshot.account}`;
+      setupStatus.textContent = snapshot.error || `Connected as @${snapshot.account} via ${snapshot.viaCli ? "GitHub CLI" : "Kosmos Desktop"}`;
       code.textContent = "";
       copyCode.hidden = true;
     } else if (snapshot.error) setupStatus.textContent = snapshot.error;
+    latest = snapshot;
     updateReviewer(snapshot);
+    showConnection(snapshot);
     onSnapshot(snapshot);
   };
   const unsubscribe = api.subscribe(apply);

@@ -22,9 +22,8 @@ try {
   await page.locator(".demo-approval").click();
   await page.locator("#list").getByText("Scan in progress", { exact: true }).waitFor();
   await page.locator("#reviewers [data-provider=claude]").waitFor();
-  await page.getByRole("button", { name: "Use Codex" }).click();
-  await page.locator("#list details.win summary").first().click();
-  await page.getByRole("button", { name: "Review with Codex" }).first().click();
+  await page.getByRole("button", { name: "Review Inbox with Codex" }).click();
+  await page.locator("#g-drafted details.win summary").first().click();
   await page.getByRole("button", { name: "Ask about this review" }).first().click();
   await page.locator("#chat.glass #question").waitFor();
   await page.locator("#close-chat").click();
@@ -39,17 +38,39 @@ try {
   await openScene("reviewers-unavailable");
   await page.locator("#reviewers [role=status]").filter({ hasText: "Could not check" }).waitFor();
   await button("Check again").click();
-  await button("Use Codex").waitFor();
+  await button("Review Inbox with Codex").waitFor();
   await button("Continue with GitHub only").click();
   await page.locator("#github").click();
   await button("Set up reviews").click();
-  await button("Use Claude Code").click();
+  await button("Review Inbox with Claude Code").click();
+  await page.locator("#signin").waitFor({ state: "hidden" });
+  await page.locator("#github").click();
   await button("Reviewer · Claude Code").waitFor();
+
+  await openScene("github-cli");
+  await button("Continue with GitHub CLI").click();
+  await button("Review Inbox with Claude Code").click();
+  await page.locator("#review-progress").filter({ hasText: "Claude Code is reviewing" }).waitFor();
+  await page.locator("#review-progress").filter({ hasText: "2 reviews available" }).waitFor();
+
+  await openScene("nothing-eligible");
+  await button("Review Inbox with Claude Code").click();
+  await page.locator("#review-progress").filter({ hasText: "2 already approved, 2 drafts" }).waitFor();
+  assert.equal(await page.evaluate(async () => (await window.kosmos.snapshot()).prs.some(pr => pr.reviewing)), false);
+
+  await openScene("only-mine");
+  await page.locator("#review-progress").filter({ hasText: "Claude Code selected" }).waitFor();
+  await page.locator("#tab-mine[aria-selected=true]").waitFor();
+  await page.locator("#tab-assigned").click();
+  await button("Missing PRs?").click();
+  await button("Use GitHub CLI").click();
+  await page.locator("#g-drafted details.win").first().waitFor();
+  assert.equal(await page.evaluate(async () => (await window.kosmos.snapshot()).viaCli), true);
 
   await openScene("review-error");
   await button("Check reviewer").click();
   await page.locator("[data-provider=codex]").getByText("Sign in needed").waitFor();
-  await button("Use Claude Code").click();
+  await button("Review Inbox with Claude Code").click();
   await button("Review with Claude Code").click();
   await button("Ask about this review").waitFor();
 
@@ -57,10 +78,11 @@ try {
   const question = "What should I test?";
   await page.locator("#question").fill(question);
   await button("Ask Codex").click();
-  await button("Fix reviewer").waitFor();
+  const chatRepair = page.locator("#chat").getByRole("button", { name: "Fix reviewer" });
+  await chatRepair.waitFor();
   assert.equal(await page.locator("#question").inputValue(), question);
-  await button("Fix reviewer").click();
-  await button("Use Claude Code").click();
+  await chatRepair.click();
+  await button("Review Inbox with Claude Code").click();
   assert.equal(await page.locator("#question").inputValue(), question);
   await button("Ask Claude Code").click();
   await page.locator('#messages [data-role="assistant"]').waitFor();

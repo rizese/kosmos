@@ -17,11 +17,15 @@ The build uses Three.js r160. This is the locally available version used for the
 
 ## GitHub sign-in
 
-Sign in with GitHub and enter the device code to authorize **Kosmos Desktop**. The public OAuth client ID ships with the app. Each user signs in independently, including users upgrading from the GitHub App. To disconnect, click your username in the dock.
+When GitHub CLI is installed, **Continue with GitHub CLI** uses its active github.com account. Kosmos reads the credential through [gh auth token](https://cli.github.com/manual/gh_auth_token) in the main process and saves only the CLI account identity. Each operation verifies the numeric account ID. If you switch accounts in Terminal, switch back and scan again. Disconnecting Kosmos leaves the CLI signed in.
+
+If an existing browser connection misses organization PRs, open your username and choose **Use GitHub CLI** with the same account. Newly visible Inbox PRs follow that account’s review preference.
+
+Without a usable CLI, sign in with GitHub and enter the device code to authorize **Kosmos Desktop**. The public OAuth client ID ships with the app. Each user signs in independently, including users upgrading from the GitHub App. To disconnect, click your username in the dock.
 
 Kosmos searches open PRs assigned to you, requesting your review, or authored by you. Your own PRs appear once under **Mine**. The remaining PRs appear in **Inbox**. GitHub’s `repo` scope includes write access and is needed for private PRs. Organization OAuth policies and SSO can restrict results. Review history and posting receipts are scoped to your account, repository, PR and commit.
 
-GitHub calls run in Electron's main process using user access tokens. On Linux, session persistence requires an available secure credential store. If one is unavailable, the login stays in memory until the process exits. Use **Disconnect GitHub** to clear the locally stored login.
+GitHub calls run in Electron's main process using user access tokens. On Linux, browser session persistence requires an available secure credential store. If one is unavailable, the login stays in memory until the process exits. Use **Disconnect GitHub** to clear the locally stored login.
 
 ## Reviewers and chat
 
@@ -35,7 +39,7 @@ Claude Code runs in print mode with restricted settings, no built-in tools, no e
 
 Kosmos runs Codex App Server from a dedicated application data directory. It supplies review instructions directly and disables apps, plugins, shell tools and shell snapshots. Both providers run with macOS restrictions on personal folders. See [Mac encryption](MAC_ENCRYPTION.md).
 
-The optional **Automatically review eligible Inbox PRs** setting queues assignments and review requests one at a time after scanning. This includes private repos and uses the provider’s quota. Authored PRs stay manual. Switching to manual or GitHub only stops new dispatches. Work already sent can finish. Existing reviews are reused for the same account, repo, PR and commit.
+Choosing a reviewer queues assignments and review requests one at a time after scanning. This includes private repos and uses the provider’s quota. Authored PRs stay manual. Existing manual selections stay manual until the user chooses Inbox review. Turning off reviews stops new dispatches. Work already sent can finish. Existing reviews are reused for the same account, repo, PR and commit.
 
 Reviews and follow-up conversations are saved per PR commit. The app supplies the reviewed diff, findings, summary, drafts, and recent conversation to each follow-up turn. GitHub posting is an explicit button action and checks the current PR head. Comment publication is immediate after the click, so the artifact's polling-based Undo is absent. A network interruption during a write shows an uncertain result so it can be checked on GitHub before another attempt.
 

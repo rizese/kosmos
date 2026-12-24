@@ -7,7 +7,8 @@ export async function showDashboard(scene: string) {
   if (scene === "scanner" || scene === "scanning") page.getElementById("world")?.remove();
   document.body.replaceChildren(...page.body.children);
   document.body.dataset.scene = scene;
-  localStorage.setItem("prView", scene === "authored" ? "mine" : "assigned");
+  if (scene === "only-mine") localStorage.removeItem("prView");
+  else localStorage.setItem("prView", scene === "authored" ? "mine" : "assigned");
   window.kosmos = desktop(scene, offerApproval);
   await import("../src/renderer/dashboard");
 

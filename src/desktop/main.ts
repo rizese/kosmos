@@ -1,12 +1,14 @@
 import { app, BrowserWindow, ipcMain, Menu, nativeImage, powerMonitor, safeStorage, shell, Tray } from "electron";
-import { mkdirSync, readFileSync } from "node:fs";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { actionKey } from "../contracts";
 import type { Action, ActionStatus, Message, Pull, Review, ReviewKey, Snapshot } from "../contracts";
 import type { Provider } from "../contracts";
-import { checkReviewers, checkProvider, isProvider, ReviewerError } from "./providers";
+import { executable, cliEnv, checkReviewers, checkProvider, isProvider, ReviewerError } from "./providers";
 import { validateReview, withReviewer } from "./reviewer";
 import { authorize, collect, GitHub, GitHubError, isAnchor, livePull, publish, refresh, reviewContext, type Grant } from "./github";
 
@@ -44,6 +46,7 @@ let agentDir: string;
 let auth: AbortController | undefined;
 let scanJob: Promise<void> | undefined;
 let credentials: Grant | undefined;
+let cliAccount: number | undefined;
 let accountClientId = "";
 let rotation: Promise<Grant> | undefined;
 let generation = 0;
@@ -93,7 +96,50 @@ function persistGrant(value: Grant) {
   else storage.prepare("DELETE FROM data WHERE key = ?").run("grant");
   credentials = value;
 }
+// Resolve a fresh credential per operation. Pin every read and write to the
+// numeric account that connected, even when gh changes its active account.
+async function cliSession(expected?: number) {
+  let access: string;
+  try {
+    const { stdout } = await promisify(execFile)(executable("gh"), ["auth", "token", "--hostname", "github.com"], {
+      cwd: agentDir, timeout: 10000, maxBuffer: 8192, env: { ...cliEnv(), GH_PROMPT_DISABLED: "1" }
+    });
+    access = stdout.trim();
+    if (!access) throw new Error();
+  } catch {
+    throw new Error("GitHub CLI is unavailable. Run gh auth login in Terminal and try again.");
+  }
+  const user = await new GitHub(access, "").json<{ login: string; id: number }>("/user").catch(error => {
+    if (error instanceof GitHubError && error.status === 401) throw new Error("GitHub CLI sign-in expired. Run gh auth login and retry.");
+    throw new Error("Couldn’t verify GitHub CLI. Check your connection and try again.");
+  });
+  if (!user.login || !Number.isSafeInteger(user.id) || (expected !== undefined && user.id !== expected)) {
+    throw new Error("GitHub CLI account changed. Run gh auth switch to return to your account, then scan again.");
+  }
+  return { access, user };
+}
+
+async function connectCli() {
+  const session = generation;
+  const { user, access } = await cliSession(state.account ? read<{ userId?: number }>("identity")?.userId : undefined);
+  if (generation !== session || (state.account && state.account !== user.login)) throw new Error("GitHub account changed. Reconnect to continue.");
+  auth?.abort();
+  generation++;
+  cliAccount = user.id;
+  credentials = undefined;
+  storage.prepare("DELETE FROM data WHERE key = 'grant'").run();
+  write("identity", { login: user.login, userId: user.id, viaCli: true, storageName });
+  state = { ...signedIn(user.login, user.id), viaCli: true };
+  void scan(true, new GitHub(access, ""));
+}
+
 async function github(repo = "") {
+  if (cliAccount !== undefined) {
+    const session = generation;
+    const { access } = await cliSession(cliAccount);
+    if (session !== generation) throw new Error("GitHub account changed.");
+    return new GitHub(access, repo);
+  }
   const existing = credentials;
   const session = generation;
   if (!existing) throw new Error("Connect GitHub first.");
@@ -134,7 +180,7 @@ function signedIn(account: string, userId?: number): Snapshot {
   return { ...empty(), account, reviewer: isProvider(reviewer) || reviewer === null ? reviewer : undefined };
 }
 
-async function chooseReviewer(provider: Provider | null, automatic: boolean) {
+async function chooseReviewer(provider: Provider | null) {
   const session = generation;
   if (!state.account || (provider !== null && !isProvider(provider))) throw new Error("Invalid reviewer selection.");
   if (provider) {
@@ -142,8 +188,10 @@ async function chooseReviewer(provider: Provider | null, automatic: boolean) {
     if (status !== "ready") throw new ReviewerError(provider, status);
   }
   if (session !== generation) throw new Error("GitHub account changed.");
-  state.automatic = !!provider && automatic === true;
-  write(reviewerKey, { provider, automatic: state.automatic });
+  // Only an explicit Inbox action grants background access. Previous manual
+  // selections stay manual when signedIn restores them on upgrade.
+  write(reviewerKey, { provider, automatic: !!provider });
+  state.automatic = !!provider;
   state.reviewer = provider;
   state.reviewerIssue = undefined;
   broadcast();
@@ -158,7 +206,7 @@ function startQueue() {
 }
 
 async function drainQueue() {
-  while (state.automatic && state.reviewer && !state.reviewerIssue && !state.scanning) {
+  while (state.automatic && state.reviewer && !state.reviewerIssue && !state.scanning && !state.error) {
     const row = state.prs.find(pr => pr.list === "assigned" && pr.state === "new" &&
       !pr.skip && !pr.reviewError && !pr.reviewing && !pr.summary && !reviewBusy.has(reviewId(pr)));
     if (!row) break;
@@ -217,8 +265,8 @@ async function review(key: ReviewKey, automatic = false) {
   } finally { reviewBusy.delete(id); }
 }
 
-function scan(force = false) {
-  if (!state.account || !credentials) return Promise.resolve();
+function scan(force = false, verified?: GitHub) {
+  if (!state.account) return Promise.resolve();
   if (scanJob) {
     if (force && !state.scanning) { state.scanning = true; broadcast(); }
     return scanJob;
@@ -232,7 +280,7 @@ function scan(force = false) {
   scanJob = (async () => {
     try {
       let partial = false;
-      const rows = await collect(await github(), account, () => { partial = true; });
+      const rows = await collect(verified ?? await github(), account, () => { partial = true; });
       if (session !== generation) return;
       if (partial) state.error = "GitHub returned partial results. Some PRs or details may be missing.";
       state.prs = rows.map(hydrate);
@@ -260,7 +308,7 @@ function scan(force = false) {
     } finally {
       scanJob = undefined;
       if (session === generation) { state.scanning = false; broadcast(); if (state.ranAt && !state.error) startQueue(); }
-      else if (state.account && credentials) void scan();
+      else if (state.account) void scan();
     }
   })();
   return scanJob;
@@ -294,6 +342,7 @@ const sending = new Set<string>();
 function disconnect() {
   auth?.abort();
   generation++;
+  cliAccount = undefined;
   credentials = undefined;
   accountClientId = "";
   state = empty();
@@ -406,6 +455,8 @@ function addHandlers() {
       return shell.openExternal(provider === "codex" ? "https://developers.openai.com/codex/cli/" : "https://code.claude.com/docs/en/setup");
     },
     scan: () => scan(true),
+    "github:has-cli": () => existsSync(executable("gh")),
+    "github:cli": connectCli,
     "github:connect": connect,
     review: (key: ReviewKey) => review(key),
     "github:disconnect": disconnect,
@@ -433,9 +484,12 @@ else {
     mkdirSync(agentDir, { recursive: true, mode: 0o700 });
     storage = new DatabaseSync(join(dir, "kosmos.sqlite"));
     storage.exec("PRAGMA journal_mode = WAL; CREATE TABLE IF NOT EXISTS data (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
-    const identity = read<{ login: string; userId?: number; clientId: string; storageName?: string }>("identity");
+    const identity = read<{ login: string; userId?: number; viaCli?: boolean; clientId?: string; storageName?: string }>("identity");
     const encrypted = read<string>("grant");
-    if (canPersist && identity?.clientId === githubClientId && identity.storageName === storageName && encrypted) {
+    if (identity?.viaCli && identity.userId && identity.storageName === storageName) {
+      cliAccount = identity.userId;
+      state = { ...signedIn(identity.login, identity.userId), viaCli: true };
+    } else if (canPersist && identity?.clientId === githubClientId && identity.storageName === storageName && encrypted) {
       try {
         if (!safeStorage.isEncryptionAvailable()) throw new Error("Secure storage is unavailable.");
         credentials = JSON.parse(safeStorage.decryptString(Buffer.from(encrypted, "base64"))) as Grant;
